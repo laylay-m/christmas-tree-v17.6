@@ -141,13 +141,13 @@
   }
   .lines p:first-child{font-size:12.5px;color:rgba(255,238,246,.76);letter-spacing:.24em}
   .greet.on .script{clip-path:inset(0 0 0 0)}
-  .greet.on .to{opacity:1;transform:none;transition-delay:.85s}
+  .greet.on .to{opacity:1;transform:none;transition-delay:.55s}
   .greet.on .lines p{opacity:1;transform:none}
-  .greet.on .lines p:nth-child(1){transition-delay:1.5s}
-  .greet.on .lines p:nth-child(2){transition-delay:2.1s}
-  .greet.on .lines p:nth-child(3){transition-delay:2.7s}
-  .greet.on .lines p:nth-child(4){transition-delay:3.3s}
-  .greet.on .lines p:nth-child(5){transition-delay:3.9s}
+  .greet.on .lines p:nth-child(1){transition-delay:.95s}
+  .greet.on .lines p:nth-child(2){transition-delay:1.4s}
+  .greet.on .lines p:nth-child(3){transition-delay:1.85s}
+  .greet.on .lines p:nth-child(4){transition-delay:2.3s}
+  .greet.on .lines p:nth-child(5){transition-delay:2.75s}
 
   /* ---------- 跳过提示 ---------- */
   .skip{
@@ -210,21 +210,17 @@
   </div>
 
   <div class="code" id="code">
-    <i data-t="0.3">// [Christmas Eve]</i>
-    <i data-t="1.0"><b>const</b> tree = new Tree();</i>
-    <i data-t="1.5"><b>await</b> light = gift.open();</i>
-    <i data-t="1.9"><b>await</b> light.spark();</i>
-    <i data-t="6.3"><b>await</b> dust = light.scatter();</i>
-    <i data-t="7.1"><b>await</b> dust.gather();</i>
-    <i data-t="8.3">tree.fromDust(dust);</i>
-    <i data-t="9.9"><b>await</b> dust.trace(ribbon);</i>
-    <i data-t="12.5">tree.tip_up();</i>
-    <i data-t="13.4"><b>await</b> write("Merry Christmas!");</i>
+    <i data-t="0.2">// [Christmas Eve]</i>
+    <i data-t="0.6"><b>const</b> tree = new Tree();</i>
+    <i data-t="1.1"><b>await</b> tree.fromDust(dust);</i>
+    <i data-t="4.1"><b>await</b> tree.trace(ribbon);</i>
+    <i data-t="7.1">tree.tip_up();</i>
+    <i data-t="8.0"><b>await</b> write("Merry Christmas!");</i>
   </div>
 
   <div class="greet" id="greet">
     <h1 class="script">Merry Christmas</h1>
-    <p class="to">TO：亲爱的你 &nbsp;♡</p>
+    <p class="to">TO：</p>
     <div class="lines">
       <p>圣诞快乐！</p>
       <p>但愿这个冬天，爱与好运同在。</p>
@@ -316,18 +312,37 @@
     };
   }
 
-  /* 粉色渐变：底部深紫梅 → 中段玫红 → 顶部浅粉 */
-  const PINK_LIT = ['128,66,96', '156,84,114', '188,106,136', '216,134,164', '240,170,196', '255,214,226'];
-  const PINK_SHD = ['52,28,48', '66,38,62', '84,52,78', '106,70,98', '134,94,124', '176,132,164'];
+  /* 三族色相：玫瑰 60% / 珊瑚 22% / 淡紫 18%，各 6 档高度渐变 */
+  const RAMPS = [
+    { /* 玫瑰 */
+      lit: ['126,60,92', '158,82,110', '192,108,136', '222,140,168', '246,178,202', '255,214,228'],
+      shd: ['54,26,48', '70,38,62', '90,54,80', '114,74,102', '144,100,130', '186,140,170']
+    },
+    { /* 珊瑚 */
+      lit: ['150,68,76', '184,90,92', '214,116,110', '240,146,132', '252,180,164', '255,220,200'],
+      shd: ['66,30,38', '86,42,48', '110,58,62', '138,80,82', '170,106,104', '210,148,142']
+    },
+    { /* 淡紫 */
+      lit: ['106,62,124', '132,86,150', '158,112,176', '186,140,198', '214,172,218', '246,212,238'],
+      shd: ['48,26,60', '64,38,74', '82,52,92', '104,70,114', '132,94,138', '176,134,176']
+    }
+  ];
 
-  function shadeOf(nx, nz, up) {
+  function shadeOf(nx, nz, up, fam) {
     const dot = nx * LX + nz * LZ;
     const dir = clamp(dot * 0.5 + 0.5, 0, 1);
     /* 高度主导色阶（自下而上的粉），受光方向只决定冷暖 */
     const lit = clamp(dir * 0.34 + up * 0.66, 0, 1);
-    const ramp = dir > 0.52 ? PINK_LIT : PINK_SHD;
-    const idx = Math.min(ramp.length - 1, Math.floor(lit * ramp.length));
-    return ramp[idx];
+    const ramp = RAMPS[fam || 0];
+    const arr = dir > 0.52 ? ramp.lit : ramp.shd;
+    const idx = Math.min(arr.length - 1, Math.floor(lit * arr.length));
+    return arr[idx];
+  }
+
+  /* 按枝条分配色相族，避免逐点随机带来的噪点感 */
+  function pickFamily() {
+    const r = Math.random();
+    return r < 0.58 ? 0 : (r < 0.80 ? 1 : 2);
   }
 
   function buildTree() {
@@ -348,6 +363,7 @@
         const baseAng = (b / branchCount) * TAU + tier * 0.62 + rand(-0.10, 0.10);
         const reach = tierR * rand(0.80, 1.04);
         const steps = Math.round(8 + Math.random() * 5);
+        const fam = pickFamily();
 
         for (let i = 0; i < steps; i++) {
           const s = i / Math.max(1, steps - 1);
@@ -361,7 +377,7 @@
           foliage.push(
             P(x, y, z,
               rand(0.013, 0.026) * (1 - s * 0.16),
-              'rgba(' + shadeOf(nx, nz, clamp(y / TREE_H, 0, 1)) + ',',
+              'rgba(' + shadeOf(nx, nz, clamp(y / TREE_H, 0, 1), fam) + ',',
               rand(0.8, 1.0) * (0.72 + s * 0.28))
           );
         }
@@ -376,7 +392,7 @@
         foliage.push(
           P(Math.cos(a) * tierR * f, tierY - droop + rand(-0.02, 0.02), Math.sin(a) * tierR * f,
             rand(0.010, 0.019),
-            'rgba(' + shadeOf(Math.cos(a), Math.sin(a), clamp(tierY / TREE_H, 0, 1)) + ',',
+            'rgba(' + shadeOf(Math.cos(a), Math.sin(a), clamp(tierY / TREE_H, 0, 1), pickFamily()) + ',',
             rand(0.55, 0.9))
         );
       }
@@ -1261,26 +1277,15 @@
   }
 
   /* =====================================================================
-     开场叙事：礼物 → 光点描出螺旋 → 散成尘埃 → 聚成树 → 光带缠绕 → 顶端亮起 → 寄语
+     开场叙事：树从光尘里升起 → 光带缠绕点亮 → 顶端亮起 → 寄语
      ===================================================================== */
   const INTRO = {
     on: true, t: 0,
-    gift: 1.5, spark: 4.9, scatter: 6.4, grow: 9.2, trace: 11.8, tip: 12.5, write: 13.4,
-    giftP: 0, openP: 0, sparkP: 0, scatP: 0, growP: 0, traceP: 0, tipP: 0
+    rise: 0.55, trace: 4.0, tip: 7.0, write: 7.9,
+    poolP: 0, growP: 0, traceP: 0, tipP: 0
   };
 
   const ribbonP = { x: 0, y: 0, z: 0, px: 0, py: 0, ps: 1, pd: 1, near: 1 };
-
-  /* 沿灯带的螺旋取点，u ∈ [0,1] 自下而上 */
-  function ribbonPoint(u, out) {
-    const y = 0.10 + u * (TREE_H - 0.26);
-    const r = TREE_R * Math.pow(1 - clamp(y / TREE_H, 0, 1), 0.88) * 0.95;
-    const a = u * TURNS * TAU + 0.8;
-    out.x = Math.cos(a) * r;
-    out.y = y;
-    out.z = Math.sin(a) * r;
-    return out;
-  }
 
   const poolDust = [];
   function buildPoolDust() {
@@ -1306,151 +1311,113 @@
     ctx.closePath();
   }
 
-  /* ---- 礼物盒 ---- */
-  function drawGift() {
-    const t = INTRO.t;
-    if (t > INTRO.spark + 1.3) return;
-    const a = INTRO.giftP * (1 - clamp((t - INTRO.spark) / 1.1, 0, 1));
-    if (a <= 0.01) return;
-
-    project(baseP);
-    const cx = baseP.px;
-    const gy = baseP.py;
-    const s = baseP.ps;
-    const w = s * 0.40;
-    const h = w * 0.74;
-    const open = INTRO.openP;
-    const bob = Math.sin(time * 1.5) * s * 0.005;
-
-    /* 地面光盘 */
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(cx, gy);
-    ctx.scale(1, 0.24);
-    const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 1.9);
-    pg.addColorStop(0, 'rgba(255,206,232,' + (0.34 * a).toFixed(3) + ')');
-    pg.addColorStop(0.45, 'rgba(255,158,204,' + (0.15 * a).toFixed(3) + ')');
-    pg.addColorStop(1, 'rgba(255,140,200,0)');
-    ctx.fillStyle = pg;
-    ctx.beginPath(); ctx.arc(0, 0, w * 1.9, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    const bx = cx - w * 0.5;
-    const by = gy - h - s * 0.004 + bob;
-
-    ctx.save();
-    ctx.globalAlpha = a;
-
-    /* 盒体 */
-    const bodyG = ctx.createLinearGradient(0, by, 0, by + h);
-    bodyG.addColorStop(0, 'rgba(255,224,240,0.97)');
-    bodyG.addColorStop(0.42, 'rgba(246,160,198,0.96)');
-    bodyG.addColorStop(1, 'rgba(178,88,136,0.95)');
-    rr(bx, by, w, h, w * 0.05);
-    ctx.fillStyle = bodyG;
-    ctx.fill();
-
-    /* 竖向缎带 + 侧边高光 */
-    ctx.fillStyle = 'rgba(255,244,250,0.86)';
-    ctx.fillRect(cx - w * 0.055, by, w * 0.11, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.13)';
-    ctx.fillRect(bx + w * 0.09, by, w * 0.055, h);
-
-    /* 盖子：打开时抬起、倾斜、淡出 */
-    const lidH = h * 0.24;
-    const lift = open * h * 0.5;
-    ctx.save();
-    ctx.translate(cx, by - lidH * 0.55 - lift);
-    ctx.rotate(-open * 0.42);
-    ctx.globalAlpha = a * (1 - open * 0.8);
-    const lg = ctx.createLinearGradient(0, -lidH * 0.5, 0, lidH * 0.5);
-    lg.addColorStop(0, 'rgba(255,240,248,0.98)');
-    lg.addColorStop(1, 'rgba(235,152,192,0.95)');
-    rr(-w * 0.56, -lidH * 0.5, w * 1.12, lidH, w * 0.04);
-    ctx.fillStyle = lg;
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,246,250,0.9)';
-    ctx.fillRect(-w * 0.05, -lidH * 0.5, w * 0.10, lidH);
-
-    /* 蝴蝶结 */
-    ctx.fillStyle = 'rgba(255,248,252,0.96)';
-    ctx.beginPath();
-    ctx.ellipse(-w * 0.11, -lidH * 0.66, w * 0.115, w * 0.07, -0.55, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(w * 0.11, -lidH * 0.66, w * 0.115, w * 0.07, 0.55, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(0, -lidH * 0.64, w * 0.042, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-
-    /* 开启时冲出的光柱 */
-    if (open > 0.02) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const bh = s * (0.5 + 0.6 * open);
-      const bg = ctx.createLinearGradient(0, by - bh, 0, by);
-      bg.addColorStop(0, 'rgba(255,226,244,0)');
-      bg.addColorStop(0.5, 'rgba(255,206,236,' + (0.10 * open).toFixed(3) + ')');
-      bg.addColorStop(1, 'rgba(255,242,252,' + (0.26 * open).toFixed(3) + ')');
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.moveTo(cx - w * 0.09, by);
-      ctx.lineTo(cx - w * 0.44, by - bh);
-      ctx.lineTo(cx + w * 0.44, by - bh);
-      ctx.lineTo(cx + w * 0.09, by);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+  /* ---- 树脚的星环 ---- */
+  const orbitStars = [];
+  function buildStarRing() {
+    orbitStars.length = 0;
+    for (let i = 0; i < 18; i++) {
+      orbitStars.push({
+        a: Math.random() * TAU,
+        sp: rand(0.06, 0.22) * (Math.random() < 0.5 ? 1 : -1),
+        r: rand(1.10, 1.48),
+        y: rand(0.0, 0.30),
+        size: rand(0.010, 0.022),
+        ph: Math.random() * TAU,
+        col: Math.random() < 0.45 ? '255,232,244'
+           : (Math.random() < 0.55 ? '255,226,186' : '222,206,255')
+      });
     }
-
-    ctx.restore();
   }
 
-  /* ---- 光点沿螺旋描出轨迹 ---- */
-  function drawSpark() {
-    const p = INTRO.sparkP;
-    if (p <= 0) return;
-    const fade = 1 - clamp(INTRO.scatP / 0.25, 0, 1);
-    if (fade <= 0.01) return;
-
-    const N = 300;
-    const upto = Math.max(1, Math.floor(N * p));
-    const pts = [];
-    for (let i = 0; i <= upto; i++) {
-      ribbonPoint(i / N, ribbonP);
-      project(ribbonP);
-      pts.push(ribbonP.px, ribbonP.py);
-    }
+  function drawStarRing(alpha, dt) {
+    if (alpha <= 0.01) return;
+    const segs = 150;
+    const rBase = TREE_R * 1.13;
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    /* 细轨迹 */
-    ctx.beginPath();
-    ctx.moveTo(pts[0], pts[1]);
-    for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-    ctx.strokeStyle = 'rgba(255,220,242,' + (0.55 * fade).toFixed(3) + ')';
-    ctx.lineWidth = 2.1;
-    ctx.stroke();
+    for (let ring = 0; ring < 2; ring++) {
+      const rr = rBase * (ring === 0 ? 1 : 1.17);
+      const yy = 0.012 + ring * 0.022;
+      const baseA = ring === 0 ? 0.65 : 0.30;
 
-    /* 轨迹上的碎光 */
-    for (let i = 0; i < pts.length; i += 12) {
-      const gs = 15;
-      ctx.globalAlpha = 0.62 * fade;
-      ctx.drawImage(glow('255,240,250', 32), pts[i] - gs * 0.5, pts[i + 1] - gs * 0.5, gs, gs);
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const a = (i / segs) * TAU;
+        ribbonP.x = Math.cos(a) * rr;
+        ribbonP.y = yy;
+        ribbonP.z = Math.sin(a) * rr;
+        project(ribbonP);
+        pts.push(ribbonP.px, ribbonP.py);
+      }
+
+      /* 柔和的光带底 */
+      ctx.beginPath();
+      ctx.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
+      ctx.strokeStyle = 'rgba(255,198,232,' + (baseA * 0.20 * alpha).toFixed(3) + ')';
+      ctx.lineWidth = ring === 0 ? 11 : 7;
+      ctx.stroke();
+
+      /* 环线分成几段，靠观众这一侧更亮，避免像画上去的圆 */
+      const ARC = 8;
+      for (let k = 0; k < ARC; k++) {
+        const i0 = Math.floor((k / ARC) * segs);
+        const i1 = Math.floor(((k + 1) / ARC) * segs);
+        const mid = ((k + 0.5) / ARC) * TAU;
+        const near = 0.5 + 0.5 * Math.sin(mid);
+        ctx.beginPath();
+        ctx.moveTo(pts[i0 * 2], pts[i0 * 2 + 1]);
+        for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(pts[i * 2], pts[i * 2 + 1]);
+        ctx.strokeStyle = 'rgba(255,218,238,' + (baseA * alpha * (0.28 + 0.72 * near)).toFixed(3) + ')';
+        ctx.lineWidth = (ring === 0 ? 1.6 : 1.1);
+        ctx.stroke();
+      }
+
+      /* 环上缓慢绕行的两处高光 */
+      const head = time * (ring === 0 ? 0.35 : -0.22);
+      for (let k = 0; k < 2; k++) {
+        const a = head + k * Math.PI;
+        ribbonP.x = Math.cos(a) * rr;
+        ribbonP.y = yy;
+        ribbonP.z = Math.sin(a) * rr;
+        project(ribbonP);
+        const gs = ribbonP.ps * (ring === 0 ? 0.17 : 0.10);
+        ctx.globalAlpha = (ring === 0 ? 0.70 : 0.40) * alpha;
+        ctx.drawImage(glow(ring === 0 ? '255,238,250' : '255,226,192', 64),
+          ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+      }
     }
 
-    /* 头部光点 */
-    const hx = pts[pts.length - 2];
-    const hy = pts[pts.length - 1];
-    const hs = 62 + 10 * Math.sin(time * 8);
-    ctx.globalAlpha = 0.85 * fade;
-    ctx.drawImage(glow('255,228,246', 128), hx - hs * 0.5, hy - hs * 0.5, hs, hs);
-    ctx.globalAlpha = fade;
-    ctx.fillStyle = 'rgba(255,255,255,0.95)';
-    ctx.beginPath(); ctx.arc(hx, hy, 2.2, 0, TAU); ctx.fill();
+    /* 环上的碎光 */
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * TAU + time * 0.05;
+      const rr = rBase * (1 + 0.11 * (i % 2));
+      ribbonP.x = Math.cos(a) * rr;
+      ribbonP.y = 0.016;
+      ribbonP.z = Math.sin(a) * rr;
+      project(ribbonP);
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.6 + i));
+      const gs = ribbonP.ps * 0.032;
+      ctx.globalAlpha = 0.42 * tw * alpha;
+      ctx.drawImage(glow('255,240,250', 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+    }
+
+    /* 环绕飞行的星 */
+    for (let i = 0; i < orbitStars.length; i++) {
+      const o = orbitStars[i];
+      o.a += o.sp * dt;
+      const yy = o.y + Math.sin(time * 0.8 + o.ph) * 0.022;
+      ribbonP.x = Math.cos(o.a) * TREE_R * o.r;
+      ribbonP.y = yy;
+      ribbonP.z = Math.sin(o.a) * TREE_R * o.r;
+      project(ribbonP);
+      const tw = 0.45 + 0.55 * Math.sin(time * 2.2 + o.ph);
+      const gs = ribbonP.ps * o.size * 9;
+      ctx.globalAlpha = clamp(0.30 + 0.55 * tw, 0, 1) * alpha * ribbonP.near;
+      ctx.drawImage(glow(o.col, 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+    }
 
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -1458,7 +1425,7 @@
 
   /* ---- 落地后的光池 ---- */
   function drawPool() {
-    const k = clamp(INTRO.scatP, 0, 1) * (1 - clamp((INTRO.growP - 0.3) / 0.7, 0, 1));
+    const k = INTRO.poolP * (1 - clamp((INTRO.growP - 0.45) / 0.55, 0, 1));
     if (k <= 0.005) return;
 
     project(baseP);
@@ -1499,8 +1466,7 @@
   function finishIntro(skipped) {
     INTRO.on = false;
     INTRO.t = 999;
-    INTRO.giftP = INTRO.openP = INTRO.sparkP = 1;
-    INTRO.scatP = INTRO.growP = INTRO.traceP = INTRO.tipP = 1;
+    INTRO.poolP = INTRO.growP = INTRO.traceP = INTRO.tipP = 1;
     starVis = 1;
     treeK = 1;
     document.body.classList.remove('intro');
@@ -1511,13 +1477,10 @@
 
   function updateIntro() {
     const t = INTRO.t;
-    INTRO.giftP = clamp(t / 1.0, 0, 1);
-    INTRO.openP = clamp((t - INTRO.gift) / 0.7, 0, 1);
-    INTRO.sparkP = clamp((t - INTRO.gift) / (INTRO.spark - INTRO.gift), 0, 1);
-    INTRO.scatP = clamp((t - INTRO.spark) / (INTRO.scatter - INTRO.spark), 0, 1);
-    INTRO.growP = clamp((t - INTRO.scatter) / (INTRO.grow - INTRO.scatter), 0, 1);
-    INTRO.traceP = clamp((t - INTRO.grow) / (INTRO.trace - INTRO.grow), 0, 1);
-    INTRO.tipP = clamp((t - INTRO.trace) / (INTRO.tip - INTRO.trace), 0, 1);
+    INTRO.poolP = clamp(t / 0.55, 0, 1);
+    INTRO.growP = clamp((t - INTRO.rise) / 3.0, 0, 1);
+    INTRO.traceP = clamp((t - INTRO.trace) / 2.9, 0, 1);
+    INTRO.tipP = clamp((t - INTRO.tip) / 0.65, 0, 1);
 
     for (let i = 0; i < codeLines.length; i++) {
       const el = codeLines[i];
@@ -1603,18 +1566,17 @@
     const tipP = INTRO.on ? INTRO.tipP : 1;
     starVis = tipP;
 
-    if (INTRO.on) {
+    if (INTRO.on && INTRO.poolP > 0.002) {
       const keepK = treeK;
-      treeK = 1;               /* 礼物 / 光点 / 光池不随树体缩放 */
+      treeK = 1;               /* 光池不随树体缩放 */
       drawPool();
-      drawGift();
-      drawSpark();
       treeK = keepK;
     }
 
     if (growK > 0.002) {
       drawBacking();
       drawAura();
+      drawStarRing(growK, dt);
       drawBody();
       drawFoliage();
       drawShade();
@@ -1845,6 +1807,7 @@
   window.setTimeout(function () { if (INTRO.on) finishIntro(true); }, 26000);
 
   buildTree();
+  buildStarRing();
   resize();
   requestAnimationFrame(frame);
 
