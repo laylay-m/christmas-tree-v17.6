@@ -618,14 +618,14 @@
     const ang = -0.42;
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const bandLen = maxDim * 1.25;
-    const bandW = maxDim * 0.115;
+    const bandW = maxDim * 0.145;
 
     g.save();
     g.globalCompositeOperation = 'lighter';
 
-    /* 外圈弥漫：16 团 */
-    for (let i = 0; i < 16; i++) {
-      const t = (i / 15) - 0.5;
+    /* 外圈弥漫 */
+    for (let i = 0; i < 22; i++) {
+      const t = (i / 21) - 0.5;
       const d = t * bandLen * 0.82 + rand(-1, 1) * maxDim * 0.035;
       const off = rand(-0.6, 0.6) * bandW;
       const x = cx + ca * d - sa * off;
@@ -636,17 +636,17 @@
       g.rotate(ang);
       g.scale(1, rand(0.26, 0.44));
       const rg = g.createRadialGradient(0, 0, 0, 0, 0, w);
-      rg.addColorStop(0, 'rgba(158,118,236,0.090)');
-      rg.addColorStop(0.5, 'rgba(140,98,224,0.042)');
+      rg.addColorStop(0, 'rgba(160,120,240,0.125)');
+      rg.addColorStop(0.5, 'rgba(142,100,226,0.062)');
       rg.addColorStop(1, 'rgba(120,84,210,0)');
       g.fillStyle = rg;
       g.beginPath(); g.arc(0, 0, w, 0, TAU); g.fill();
       g.restore();
     }
 
-    /* 断续亮芯：12 团 */
-    for (let i = 0; i < 12; i++) {
-      const t = (i / 11) - 0.5;
+    /* 断续亮芯 */
+    for (let i = 0; i < 16; i++) {
+      const t = (i / 15) - 0.5;
       const d = t * bandLen * 0.70;
       const off = rand(-0.32, 0.32) * bandW * 0.6;
       const x = cx + ca * d - sa * off;
@@ -657,8 +657,8 @@
       g.rotate(ang);
       g.scale(1, rand(0.32, 0.50));
       const rg = g.createRadialGradient(0, 0, 0, 0, 0, w);
-      rg.addColorStop(0, 'rgba(255,240,253,0.135)');
-      rg.addColorStop(0.45, 'rgba(238,208,248,0.070)');
+      rg.addColorStop(0, 'rgba(255,240,253,0.150)');
+      rg.addColorStop(0.45, 'rgba(238,208,248,0.082)');
       rg.addColorStop(1, 'rgba(220,180,240,0)');
       g.fillStyle = rg;
       g.beginPath(); g.arc(0, 0, w, 0, TAU); g.fill();
@@ -691,7 +691,7 @@
 
     /* 沿带分布的高密度星尘 */
     const area = (galW * galH) / (W * H);
-    const dustN = Math.round(clamp(3200 * area, 1200, 7000));
+    const dustN = Math.round(clamp(4600 * area, 1600, 9000));
     for (let i = 0; i < dustN; i++) {
       const d = (Math.random() - 0.5) * bandLen * 1.28;
       const u = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -701,7 +701,7 @@
       if (x < -20 || x > galW + 20 || y < -20 || y > galH + 20) continue;
       const big = Math.random() < 0.05;
       const r = big ? 1.0 + Math.random() * 1.3 : Math.random() * 0.9 + 0.14;
-      const a = (0.16 + Math.random() * 0.66) * (1 - Math.abs(u) * 0.5);
+      const a = (0.20 + Math.random() * 0.72) * (1 - Math.abs(u) * 0.5);
       const t = Math.random();
       const col = t < 0.46 ? '255,250,254' : (t < 0.78 ? '228,206,255' : '255,210,232');
       g.fillStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')';
@@ -1280,6 +1280,97 @@
     ctx.closePath();
   }
 
+  /* ---- 环绕圣诞树的三条星带（不同速度与倾角，形成流动感） ---- */
+  const orbits = [];
+  const ORBIT_BANDS = [
+    { y: 0.38, R: 1.56, n: 320, tilt: 0.60, sp: 0.16, warm: 0.34, w: 0.060, rgb: '206,190,255' },
+    { y: 0.98, R: 1.22, n: 260, tilt: -0.50, sp: -0.12, warm: 0.50, w: 0.055, rgb: '255,206,226' },
+    { y: 1.56, R: 0.94, n: 210, tilt: 0.66, sp: 0.20, warm: 0.34, w: 0.050, rgb: '200,214,255' },
+    { y: 2.02, R: 0.60, n: 150, tilt: -0.58, sp: -0.24, warm: 0.22, w: 0.045, rgb: '255,214,226' }
+  ];
+
+  function buildOrbits() {
+    orbits.length = 0;
+    const bands = ORBIT_BANDS;
+    for (let bi = 0; bi < bands.length; bi++) {
+      const b = bands[bi];
+      for (let i = 0; i < b.n; i++) {
+        orbits.push({
+          band: b,
+          a: Math.random() * TAU,
+          r: b.R * TREE_R * (1 + rand(-b.w, b.w)),
+          yJ: rand(-0.035, 0.035),
+          size: rand(0.005, 0.0125),
+          ph: Math.random() * TAU,
+          col: Math.random() < b.warm ? '255,216,226'
+             : (Math.random() < 0.5 ? '208,188,255' : '190,216,255')
+        });
+      }
+    }
+  }
+
+  function drawBandRibbon(front) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let bi = 0; bi < ORBIT_BANDS.length; bi++) {
+      const b = ORBIT_BANDS[bi];
+      const N = 108;
+      const pts = [];
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * TAU + time * b.sp;
+        const pz = Math.sin(a) * b.R * TREE_R;
+        ribbonP.x = Math.cos(a) * b.R * TREE_R;
+        ribbonP.y = b.y + pz * b.tilt;
+        ribbonP.z = pz;
+        project(ribbonP);
+        pts.push(ribbonP.px, ribbonP.py, ribbonP.pd < dist ? 1 : 0);
+      }
+      /* 按远近切成几段，各画一次，避免整条都压在树前或树后 */
+      let drawing = false;
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const f0 = pts[i * 3 + 2] === 1;
+        if (f0 !== front) { drawing = false; continue; }
+        if (!drawing) {
+          ctx.moveTo(pts[i * 3], pts[i * 3 + 1]);
+          drawing = true;
+        }
+        ctx.lineTo(pts[(i + 1) * 3], pts[(i + 1) * 3 + 1]);
+      }
+      ctx.strokeStyle = 'rgba(' + b.rgb + ',0.050)';
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawOrbits(dt, front) {
+    drawBandRibbon(front);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < orbits.length; i++) {
+      const o = orbits[i];
+      const ang = o.a + time * o.band.sp;
+      const pz = Math.sin(ang) * o.r;
+      ribbonP.x = Math.cos(ang) * o.r;
+      ribbonP.y = o.band.y + o.yJ + pz * o.band.tilt + Math.sin(time * 0.5 + o.ph) * 0.03;
+      ribbonP.z = pz;
+      project(ribbonP);
+
+      const isFront = ribbonP.pd < dist;
+      if (isFront !== front) continue;
+
+      const tw = 0.45 + 0.55 * Math.sin(time * 1.3 + o.ph);
+      const gs = ribbonP.ps * o.size * 7.5;
+      if (gs < 1) continue;
+      ctx.globalAlpha = clamp(0.15 + 0.34 * tw, 0, 1) * ribbonP.near;
+      ctx.drawImage(glow(o.col, 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
   /* ---- 树脚的星环 ---- */
   const orbitStars = [];
   function buildStarRing() {
@@ -1545,6 +1636,7 @@
     if (growK > 0.002) {
       drawBacking();
       drawAura();
+      drawOrbits(dt, false);
       drawStarRing(growK, dt);
       drawBody();
       drawFoliage();
@@ -1552,6 +1644,7 @@
       drawDust();
       if (traceP > 0.002) drawLights(dt, traceP);
       if (traceP > 0.002) drawBaubles(traceP);
+      drawOrbits(dt, true);
       if (tipP > 0.002) drawStar(dt);
     }
 
@@ -1777,6 +1870,7 @@
 
   buildTree();
   buildStarRing();
+  buildOrbits();
   resize();
   requestAnimationFrame(frame);
 
