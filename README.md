@@ -13,7 +13,9 @@
 
 任意时刻**轻点屏幕**可跳到结尾；`prefers-reduced-motion` 下自动跳过整段开场。
 
-**在线地址**：部署到 GitHub Pages 后填写 → `https://<你的用户名>.github.io/christmas-tree-v17.6/`
+**在线地址**：https://laylay-m.github.io/christmas-tree-v17.6/
+
+**仓库地址**：https://github.com/laylay-m/christmas-tree-v17.6
 
 ![preview](preview.png)
 
