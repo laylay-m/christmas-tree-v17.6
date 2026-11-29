@@ -1058,64 +1058,64 @@
   let dustTimer = 0;
   let starVis = 1;
 
-  /* ---- 发光的爱心（预渲染：多层模糊叠出柔边） ---- */
-  let heartSprite = null;
-  function buildHeartSprite() {
-    const S = 256;
-    const c = document.createElement('canvas');
-    c.width = c.height = S;
-    const g = c.getContext('2d');
-    const cx = S / 2, cy = S / 2;
+  /* ---- 空心的星点爱心：沿心形曲线均匀取样，每个点是一颗小星 ---- */
+  const HEART_DOTS = [];
 
-    /* 心形路径：w 宽、h 高，顶点在 cy 上方 */
-    const heartPath = (gg, w, h) => {
-      const x = cx, y = cy - h * 0.42;
-      gg.beginPath();
-      gg.moveTo(x, y + h * 0.28);
-      gg.bezierCurveTo(x, y, x - w * 0.5, y, x - w * 0.5, y + h * 0.30);
-      gg.bezierCurveTo(x - w * 0.5, y + h * 0.60, x - w * 0.23, y + h * 0.80, x, y + h * 1.04);
-      gg.bezierCurveTo(x + w * 0.23, y + h * 0.80, x + w * 0.5, y + h * 0.60, x + w * 0.5, y + h * 0.30);
-      gg.bezierCurveTo(x + w * 0.5, y, x, y, x, y + h * 0.28);
-      gg.closePath();
-    };
+  function heartXY(t) {
+    /* 经典心形参数方程（y 向下为正） */
+    const x = 16 * Math.pow(Math.sin(t), 3);
+    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+    return [x, -y];
+  }
 
-    /* 1. 外层大模糊：把轮廓彻底糊开，做光晕边 */
-    g.save();
-    try { g.filter = 'blur(13px)'; } catch (e) {}
-    const og = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.5);
-    og.addColorStop(0, 'rgba(255,206,230,0.62)');
-    og.addColorStop(0.5, 'rgba(255,166,204,0.31)');
-    og.addColorStop(1, 'rgba(255,150,196,0)');
-    g.fillStyle = og;
-    heartPath(g, S * 0.62, S * 0.56);
-    g.fill();
-    g.restore();
+  function buildHeartDots() {
+    HEART_DOTS.length = 0;
 
-    /* 2. 中层：中等模糊，形还在，边已经虚了 */
-    g.save();
-    try { g.filter = 'blur(5px)'; } catch (e) {}
-    const mg = g.createRadialGradient(cx, cy - S * 0.06, 0, cx, cy, S * 0.34);
-    mg.addColorStop(0, 'rgba(255,250,253,0.95)');
-    mg.addColorStop(0.42, 'rgba(255,214,235,0.95)');
-    mg.addColorStop(1, 'rgba(255,168,206,0.30)');
-    g.fillStyle = mg;
-    heartPath(g, S * 0.44, S * 0.40);
-    g.fill();
-    g.restore();
+    /* 先密采样，再按弧长等距重采样，避免心尖和凹口处扎堆 */
+    const N = 720;
+    const pts = [];
+    let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (let i = 0; i <= N; i++) {
+      const p = heartXY((i / N) * TAU - Math.PI / 2);
+      pts.push(p);
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+    const sc = 1 / (maxX - minX);       /* 宽度归一化到 1 */
 
-    /* 3. 核心：极轻的模糊高光 */
-    g.save();
-    try { g.filter = 'blur(2px)'; } catch (e) {}
-    const cg = g.createRadialGradient(cx, cy - S * 0.08, 0, cx, cy - S * 0.02, S * 0.18);
-    cg.addColorStop(0, 'rgba(255,255,255,0.92)');
-    cg.addColorStop(0.55, 'rgba(255,240,248,0.45)');
-    cg.addColorStop(1, 'rgba(255,214,234,0)');
-    g.fillStyle = cg;
-    heartPath(g, S * 0.30, S * 0.27);
-    g.fill();
-    g.restore();
+    const raw = [];
+    let total = 0;
+    let prev = null;
+    for (let i = 0; i < pts.length; i++) {
+      const x = (pts[i][0] - midX) * sc;
+      const y = (pts[i][1] - midY) * sc * 1.22;   /* 纵向略微拉高，比例更像心 */
+      if (prev) total += Math.hypot(x - prev[0], y - prev[1]);
+      raw.push({ x: x, y: y, d: total });
+      prev = [x, y];
+    }
 
-    heartSprite = c;
+    const COUNT = 62;
+    let j = 0;
+    for (let k = 0; k < COUNT; k++) {
+      const target = (k / COUNT) * total;
+      while (j < raw.length - 2 && raw[j + 1].d < target) j++;
+      const a = raw[j], b = raw[j + 1];
+      const span = b.d - a.d || 1;
+      const f = (target - a.d) / span;
+      const t = Math.random();
+      HEART_DOTS.push({
+        hx: a.x + (b.x - a.x) * f,
+        hy: a.y + (b.y - a.y) * f,
+        size: rand(0.040, 0.082),
+        ph: Math.random() * TAU,
+        sp: rand(0.8, 2.4),
+        col: t < 0.62 ? '255,240,248' : (t < 0.86 ? '255,198,224' : '255,228,196')
+      });
+    }
   }
 
   function drawStar(dt) {
@@ -1138,15 +1138,22 @@
     ctx.drawImage(glow('255,198,226', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
 
     /* 内层白雾：让心周围发亮 */
-    const bs = base * (0.24 + 0.12 * tw) * beat;
-    ctx.globalAlpha = clamp(0.12 + 0.22 * tw + 0.12 * flash, 0, 1) * vis;
+    const bs = base * (0.16 + 0.08 * tw) * beat;
+    ctx.globalAlpha = clamp(0.05 + 0.10 * tw + 0.06 * flash, 0, 1) * vis;
     ctx.drawImage(glow('255,246,250', 64), x - bs * 0.5, y - bs * 0.5, bs, bs);
 
-    /* 爱心本体（自带柔边） */
-    if (heartSprite) {
-      const K = starP.ps * 0.50 * beat * (1 + 0.05 * flash) * (0.55 + 0.45 * vis);
-      ctx.globalAlpha = clamp(0.62 + 0.30 * tw + 0.14 * flash, 0, 1) * vis;
-      ctx.drawImage(heartSprite, x - K * 0.5, y - K * 0.5 - K * 0.02, K, K);
+    /* 空心爱心：沿心形排布的小星点，中心留空 */
+    const K = starP.ps * 0.42 * beat * (1 + 0.05 * flash) * (0.55 + 0.45 * vis);
+    const breathe = 0.5 + 0.5 * tw;
+    for (let i = 0; i < HEART_DOTS.length; i++) {
+      const d = HEART_DOTS[i];
+      const flick = 0.55 + 0.45 * Math.sin(time * d.sp + d.ph);
+      const jit = Math.sin(time * 0.9 + d.ph) * 0.006 * K;
+      const px = x + d.hx * K + jit;
+      const py = y + d.hy * K + Math.cos(time * 0.8 + d.ph) * 0.006 * K;
+      const gs = K * d.size * (0.75 + 0.5 * flick) * (1 + 0.18 * flash);
+      ctx.globalAlpha = clamp((0.28 + 0.52 * flick) * (0.55 + 0.45 * breathe), 0, 1) * vis;
+      ctx.drawImage(glow(d.col, 32), px - gs * 0.5, py - gs * 0.5, gs, gs);
     }
 
     /* 心尘：从心上飘出去的小火星 */
@@ -1853,7 +1860,7 @@
   buildTree();
   buildStarRing();
   buildOrbits();
-  buildHeartSprite();
+  buildHeartDots();
   resize();
   requestAnimationFrame(frame);
 
