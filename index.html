@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#05080f" />
-<title>Christmas Tree v17.6 · Merry Christmas</title>
+<title>Christmas Tree v17.6</title>
 <meta name="description" content="一棵用代码长出来的圣诞树：分层枝形、方向光、积雪与灯光倒影，纯 Canvas 2D，零依赖。" />
-<meta property="og:title" content="Christmas Tree v17.6 · Merry Christmas" />
+<meta property="og:title" content="Christmas Tree v17.6" />
 <meta property="og:description" content="一棵用代码长出来的圣诞树" />
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
@@ -112,23 +112,6 @@
   .code i.on{opacity:1;transform:none}
   .code i b{color:rgba(255,190,220,.52);font-weight:400}
 
-  /* ---------- 右侧寄语 ---------- */
-  .greet{
-    position:absolute;right:clamp(20px,4.4vw,78px);top:50%;transform:translateY(-52%);
-    width:min(30vw,310px);text-align:center;pointer-events:none;
-  }
-  .script{
-    margin:0;
-    font-family:"Snell Roundhand","Apple Chancery","Segoe Script","Gabriola","Brush Script MT",cursive;
-    font-size:clamp(28px,3.3vw,46px);line-height:1.16;font-weight:400;
-    background:linear-gradient(175deg,#fffafd 6%,#ffd9ea 46%,#f2a3c4 96%);
-    -webkit-background-clip:text;background-clip:text;color:transparent;
-    clip-path:inset(0 100% 0 0);
-    transition:clip-path 2s cubic-bezier(.35,0,.2,1) .2s;
-    filter:drop-shadow(0 2px 20px rgba(255,186,218,.30));
-  }
-  .greet.on .script{clip-path:inset(0 0 0 0)}
-
   /* ---------- 跳过提示 ---------- */
   .skip{
     position:absolute;left:50%;bottom:clamp(18px,3.4vw,38px);transform:translateX(-50%);
@@ -145,21 +128,12 @@
   @media (max-width:900px){
     .code{display:none}
   }
-  @media (max-width:760px){
-    .greet{
-      left:0;right:0;width:auto;top:auto;transform:none;
-      bottom:calc(clamp(48px,14vh,150px) + env(safe-area-inset-bottom));
-      padding:0 22px;
-    }
-    .script{font-size:clamp(26px,7.6vw,34px);margin-bottom:0}
-  }
   @media (max-width:540px){
     .brand span:last-child{display:none}
     .btn{padding:7px 11px;font-size:11px;gap:5px;}
   }
   @media (prefers-reduced-motion:reduce){
     *{animation-duration:.01ms !important;animation-iteration-count:1 !important;}
-    .script{clip-path:inset(0 0 0 0)}
   }
 </style>
 </head>
@@ -192,11 +166,6 @@
     <i data-t="1.1"><b>await</b> tree.fromDust(dust);</i>
     <i data-t="4.1"><b>await</b> tree.trace(ribbon);</i>
     <i data-t="7.1">tree.tip_up();</i>
-    <i data-t="8.0"><b>await</b> write("Merry Christmas!");</i>
-  </div>
-
-  <div class="greet" id="greet">
-    <h1 class="script">Merry Christmas</h1>
   </div>
 
   <div class="skip">轻点跳过</div>
@@ -482,7 +451,7 @@
     const depth = dist - Z;
     const s = focal / (depth < 0.35 ? 0.35 : depth);
     p.px = W * 0.5 + X * s;
-    p.py = H * 0.455 - Y * s;
+    p.py = H * (W < 620 ? 0.505 : 0.455) - Y * s;
     p.ps = s;
     p.pd = depth;
     p.near = clamp((dist + 1.6 - depth) / 2.2, 0.42, 1);
@@ -1521,7 +1490,6 @@
 
   /* ---- 时间线 ---- */
   const codeLines = Array.prototype.slice.call(document.querySelectorAll('.code i'));
-  const greetEl = document.getElementById('greet');
 
   function finishIntro(skipped) {
     INTRO.on = false;
@@ -1531,7 +1499,6 @@
     treeK = 1;
     document.body.classList.remove('intro');
     document.body.classList.add('reveal');
-    if (greetEl) greetEl.classList.add('on');
     for (let i = 0; i < codeLines.length; i++) codeLines[i].classList.add('on');
   }
 
