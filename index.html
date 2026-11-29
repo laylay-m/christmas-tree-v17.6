@@ -823,47 +823,76 @@
   }
 
   /* ------------------------- 顶星 ------------------------- */
-  function drawStar() {
+  /* 多频叠加的闪烁曲线：比单一正弦更像真的灯 */
+  function twinkleAt(t, seed) {
+    const a = Math.sin(t * 2.1 + seed);
+    const b = Math.sin(t * 5.7 + seed * 2.3 + 1.7);
+    const c = Math.sin(t * 12.3 + seed * 3.7 + 3.9);
+    const d = Math.sin(t * 23.1 + seed * 5.1);
+    return clamp(0.5 + 0.5 * (0.45 * a + 0.30 * b + 0.17 * c + 0.08 * d), 0, 1);
+  }
+
+  const starDust = [];
+  let dustTimer = 0;
+
+  function drawStar(dt) {
     project(starP);
     const x = starP.px, y = starP.py;
     const R = starP.ps * 0.050;
-    const breathe = 0.9 + 0.1 * Math.sin(time * 1.7);
+
+    /* 主闪烁 + 每隔几秒一次的短促爆闪 */
+    const tw = twinkleAt(time, 0);
+    const flash = Math.pow(Math.max(0, Math.sin(time * 0.41)), 26);
+    const glowAmt = clamp(0.50 + 0.46 * tw + 0.26 * flash, 0, 1);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    /* 大光晕 */
-    const hs = R * 13.5 * breathe;
-    ctx.globalAlpha = 0.78;
-    ctx.drawImage(glow('255,228,158', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
+    /* 外光晕：明暗与直径一起呼吸 */
+    const hs = R * (11.0 + 5.0 * tw + 2.6 * flash);
+    ctx.globalAlpha = glowAmt;
+    ctx.drawImage(glow('255,226,152', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
 
-    /* 四道光芒 */
-    const ray = R * 6.5 * breathe;
+    /* 内层白核心：闪烁时更“烫” */
+    const cs = R * (2.2 + 1.8 * tw + 0.95 * flash);
+    ctx.globalAlpha = clamp(0.22 + 0.40 * tw + 0.16 * flash, 0, 1);
+    ctx.drawImage(glow('255,252,240', 64), x - cs * 0.5, y - cs * 0.5, cs, cs);
+
+    /* 四道光芒：长度随闪烁伸缩 */
+    const ray = R * (5.0 + 4.0 * tw) * (1 + 0.28 * flash);
     const grad = (x1, y1, x2, y2, a) => {
       const lg = ctx.createLinearGradient(x1, y1, x2, y2);
       lg.addColorStop(0, 'rgba(255,226,150,0)');
-      lg.addColorStop(0.5, 'rgba(255,242,204,' + a + ')');
+      lg.addColorStop(0.5, 'rgba(255,244,210,' + a + ')');
       lg.addColorStop(1, 'rgba(255,226,150,0)');
       return lg;
     };
-    const thin = Math.max(1, R * 0.10);
-    ctx.fillStyle = grad(x - ray, y, x + ray, y, 0.42);
+    const thin = Math.max(1, R * (0.08 + 0.05 * tw));
+    const rayA = 0.10 + 0.30 * tw + 0.18 * flash;
+    ctx.fillStyle = grad(x - ray, y, x + ray, y, rayA);
     ctx.fillRect(x - ray, y - thin * 0.5, ray * 2, thin);
-    ctx.fillStyle = grad(x, y - ray, x, y + ray, 0.34);
+    ctx.fillStyle = grad(x, y - ray, x, y + ray, rayA * 0.82);
     ctx.fillRect(x - thin * 0.5, y - ray, thin, ray * 2);
 
-    /* 斜向柔光 */
+    /* 斜向细光：独立相位，出现得没那么规律 */
+    const tw2 = twinkleAt(time * 0.83, 1.9);
+    const dRay = ray * (0.42 + 0.26 * tw2);
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = grad(-ray * 0.5, 0, ray * 0.5, 0, 0.16);
-    ctx.fillRect(-ray * 0.5, -thin * 0.25, ray, thin * 0.5);
+    const dA = 0.03 + 0.14 * tw2;
+    ctx.fillStyle = grad(-dRay, 0, dRay, 0, dA);
+    ctx.fillRect(-dRay, -thin * 0.22, dRay * 2, thin * 0.44);
+    ctx.fillStyle = grad(0, -dRay, 0, dRay, dA * 0.85);
+    ctx.fillRect(-thin * 0.22, -dRay, thin * 0.44, dRay * 2);
     ctx.restore();
 
-    /* 五角星 */
+    /* 五角星本体 */
+    const scl = 0.96 + 0.06 * tw + 0.05 * flash;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.sin(time * 0.3) * 0.045);
+    ctx.scale(scl, scl);
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
       const rr = i % 2 === 0 ? R * 1.55 : R * 0.56;
@@ -874,11 +903,35 @@
     ctx.closePath();
     const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.55);
     sg.addColorStop(0, 'rgba(255,255,252,1)');
-    sg.addColorStop(0.42, 'rgba(255,238,184,0.98)');
+    sg.addColorStop(0.42, 'rgba(255,240,190,' + (0.94 + 0.06 * tw).toFixed(3) + ')');
     sg.addColorStop(1, 'rgba(244,192,98,0.82)');
     ctx.fillStyle = sg;
+    ctx.globalAlpha = clamp(0.76 + 0.20 * tw + 0.06 * flash, 0, 1);
     ctx.fill();
     ctx.restore();
+
+    /* 星尘：从星上飘出去的小火星 */
+    dustTimer -= dt;
+    if (dustTimer <= 0 && !reduceMotion) {
+      dustTimer = rand(0.12, 0.4);
+      starDust.push({
+        x: x + rand(-R * 0.9, R * 0.9),
+        y: y + rand(-R * 0.7, R * 0.5),
+        vx: rand(-7, 7), vy: rand(-30, -10),
+        life: 1, decay: rand(0.30, 0.55), r: rand(0.3, 0.85)
+      });
+    }
+    for (let i = starDust.length - 1; i >= 0; i--) {
+      const d = starDust[i];
+      d.life -= d.decay * dt;
+      if (d.life <= 0) { starDust.splice(i, 1); continue; }
+      d.vy += 6 * dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      const gs = d.r * 12;
+      ctx.globalAlpha = d.life * d.life * 0.7;
+      ctx.drawImage(glow('255,236,180', 32), d.x - gs * 0.5, d.y - gs * 0.5, gs, gs);
+    }
 
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -984,7 +1037,7 @@
     drawDust();
     drawLights(dt);
     drawBaubles();
-    drawStar();
+    drawStar(dt);
     drawSparkles(dt);
     drawSnow();
 
