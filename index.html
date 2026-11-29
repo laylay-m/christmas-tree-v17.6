@@ -12,8 +12,8 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎄</text></svg>" />
 <style>
   :root{
-    --gold:#f7d99a;
-    --gold-soft:#ffeec8;
+    --gold:#f7c3d7;
+    --gold-soft:#ffe3ef;
     --ink:#e9f2ff;
     --dim:rgba(214,231,255,.40);
   }
@@ -40,14 +40,14 @@
   .frame{
     position:fixed;inset:clamp(8px,1.2vw,14px);
     pointer-events:none;
-    border:1px solid rgba(247,217,154,.10);
+    border:1px solid rgba(249,199,217,.10);
     border-radius:2px;
     opacity:0;animation:fadeIn 2s 1.2s both;
   }
   .frame::before,.frame::after,
   .frame i::before,.frame i::after{
     content:"";position:absolute;width:14px;height:14px;
-    border-color:rgba(247,217,154,.42);border-style:solid;border-width:0;
+    border-color:rgba(249,199,217,.42);border-style:solid;border-width:0;
   }
   .frame::before{left:-1px;top:-1px;border-left-width:1px;border-top-width:1px;}
   .frame::after{right:-1px;top:-1px;border-right-width:1px;border-top-width:1px;}
@@ -64,7 +64,7 @@
   .brand .dot{
     width:5px;height:5px;border-radius:50%;
     background:var(--gold);
-    box-shadow:0 0 12px 2px rgba(247,217,154,.7);
+    box-shadow:0 0 12px 2px rgba(249,199,217,.7);
     animation:pulse 3s ease-in-out infinite;
   }
 
@@ -80,10 +80,10 @@
   }
   .rule s{
     flex:1;height:1px;text-decoration:none;
-    background:linear-gradient(90deg,rgba(247,217,154,0),rgba(247,217,154,.42),rgba(247,217,154,0));
+    background:linear-gradient(90deg,rgba(249,199,217,0),rgba(249,199,217,.42),rgba(249,199,217,0));
   }
   .rule em{
-    font-style:normal;font-size:9px;color:rgba(247,217,154,.85);
+    font-style:normal;font-size:9px;color:rgba(249,199,217,.85);
     transform:translateY(-.5px);
   }
   .title{
@@ -93,10 +93,10 @@
     font-weight:400;
     letter-spacing:.05em;
     line-height:1.06;
-    background:linear-gradient(178deg,#fffdf6 4%,var(--gold-soft) 32%,var(--gold) 62%,#cfa257 96%);
+    background:linear-gradient(178deg,#fffafd 4%,var(--gold-soft) 30%,var(--gold) 62%,#c88aa6 96%);
     -webkit-background-clip:text;background-clip:text;
     color:transparent;
-    filter:drop-shadow(0 2px 22px rgba(247,217,154,.22));
+    filter:drop-shadow(0 2px 22px rgba(249,199,217,.22));
     animation:fadeUp 1.7s .35s both;
   }
   .sub{
@@ -106,7 +106,7 @@
     color:rgba(216,232,255,.46);
     animation:fadeUp 1.7s .7s both;
   }
-  .sub b{color:rgba(247,217,154,.78);font-weight:400;letter-spacing:.2em;}
+  .sub b{color:rgba(249,199,217,.78);font-weight:400;letter-spacing:.2em;}
   .hint{
     margin:0;
     font-size:10.5px;letter-spacing:.22em;color:rgba(200,220,255,.22);
@@ -135,13 +135,13 @@
     cursor:pointer;
     transition:border-color .28s,color .28s,background .28s,transform .2s,box-shadow .28s;
   }
-  .btn:hover{color:#fff;border-color:rgba(247,217,154,.42);background:rgba(22,31,48,.62);}
+  .btn:hover{color:#fff;border-color:rgba(249,199,217,.42);background:rgba(22,31,48,.62);}
   .btn:active{transform:scale(.965);}
   .btn[aria-pressed="true"]{
-    color:#20180a;
-    border-color:rgba(247,217,154,.8);
-    background:linear-gradient(180deg,#fff2d2,#e6c079);
-    box-shadow:0 0 20px rgba(247,217,154,.28);
+    color:#2b1020;
+    border-color:rgba(249,199,217,.85);
+    background:linear-gradient(180deg,#fff0f7,#e8a6c2);
+    box-shadow:0 0 20px rgba(249,199,217,.28);
   }
   .btn svg{width:13px;height:13px;flex:none}
 
@@ -278,17 +278,18 @@
     };
   }
 
-  /* 五档受光渐变：沉绿 → 被照亮的嫩绿 */
-  const GREEN = ['15,44,38', '23,62,50', '35,90,66', '58,124,84', '106,174,110'];
-  const GREEN_WARM = ['17,42,36', '28,64,48', '46,92,62', '86,132,76', '150,190,112'];
+  /* 粉色渐变：底部深紫梅 → 中段玫红 → 顶部浅粉 */
+  const PINK_LIT = ['104,22,66', '142,34,90', '182,52,112', '222,82,140', '252,128,174', '255,186,214'];
+  const PINK_SHD = ['58,14,58', '78,20,74', '104,30,94', '134,48,116', '170,74,142', '212,116,178'];
 
   function shadeOf(nx, nz, up) {
     const dot = nx * LX + nz * LZ;
-    const lit = clamp(dot * 0.5 + 0.5, 0, 1) * 0.78 + up * 0.24;
-    const idx = Math.min(4, Math.floor(lit * 5));
-    const warm = lit > 0.62;
-    const c = (warm ? GREEN_WARM : GREEN)[idx];
-    return c;
+    const dir = clamp(dot * 0.5 + 0.5, 0, 1);
+    /* 高度主导色阶（自下而上的粉），受光方向只决定冷暖 */
+    const lit = clamp(dir * 0.34 + up * 0.66, 0, 1);
+    const ramp = dir > 0.52 ? PINK_LIT : PINK_SHD;
+    const idx = Math.min(ramp.length - 1, Math.floor(lit * ramp.length));
+    return ramp[idx];
   }
 
   function buildTree() {
@@ -296,7 +297,7 @@
     bokeh.length = 0; bed.length = 0; mirror.length = 0;
 
     const TIERS = 12;
-    const BRANCH_COLORS = ['255,206,126', '240,86,80', '176,214,255', '255,214,150', '255,158,100', '236,246,255'];
+    const BRANCH_COLORS = ['255,226,190', '255,152,194', '222,182,255', '255,255,255', '255,120,168', '255,206,164'];
 
     /* ---- 1) 枝条：每层向外伸展并向下垂 ---- */
     for (let tier = 0; tier < TIERS; tier++) {
@@ -349,7 +350,7 @@
       const r = rand(0.012, 0.05);
       foliage.push(
         P(Math.cos(a) * r, rand(0.0, 0.17), Math.sin(a) * r,
-          rand(0.006, 0.010), 'rgba(58,40,28,', rand(0.5, 0.9))
+          rand(0.006, 0.010), 'rgba(78,28,52,', rand(0.5, 0.9))
       );
     }
 
@@ -365,7 +366,7 @@
       const a = t * TURNS * TAU + 0.8;
       const p = P(Math.cos(a) * r, y, Math.sin(a) * r,
         rand(0.0075, 0.0125),
-        i % 7 === 0 ? '255,246,214' : '255,212,140',
+        i % 7 === 0 ? '255,250,246' : '255,222,184',
         1);
       p.tw = rand(1.4, 3.6);
       lights.push(p);
@@ -380,7 +381,7 @@
       const a = -t * 7.4 * TAU + 2.6;
       const p = P(Math.cos(a) * r, y, Math.sin(a) * r,
         rand(0.006, 0.0105),
-        i % 3 === 0 ? '245,96,86' : (i % 3 === 1 ? '176,216,255' : '255,196,118'),
+        i % 3 === 0 ? '255,116,166' : (i % 3 === 1 ? '216,178,255' : '255,214,186'),
         1);
       p.tw = rand(2.0, 5.0);
       lights.push(p);
@@ -405,7 +406,7 @@
       const a = Math.random() * TAU;
       const r = rand(1.15, 2.6);
       bokeh.push(P(Math.cos(a) * r, rand(-0.35, 3.0), Math.sin(a) * r,
-        rand(0.012, 0.03), Math.random() < 0.55 ? '255,214,150' : '190,226,255', 1));
+        rand(0.012, 0.03), Math.random() < 0.55 ? '255,196,224' : '212,186,255', 1));
     }
 
     /* ---- 6.5) 枝头薄雪 ---- */
@@ -422,7 +423,7 @@
         dust.push(P(Math.cos(a) * tierR * f,
           tierY0 - droop + rand(0.004, 0.018),
           Math.sin(a) * tierR * f,
-          rand(0.0038, 0.0082), '224,238,255', rand(0.30, 0.68)));
+          rand(0.0038, 0.0082), '255,232,244', rand(0.30, 0.68)));
       }
     }
 
@@ -479,57 +480,183 @@
     const g = bgCanvas.getContext('2d');
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-    const cx = W * 0.5, cy = H * 0.55;
-    const base = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.85);
-    base.addColorStop(0, '#0a1626');
-    base.addColorStop(0.32, '#081020');
-    base.addColorStop(0.62, '#050a14');
-    base.addColorStop(1, '#02040a');
+    const cx = W * 0.5;
+    const bandCy = H * 0.40;
+    const maxDim = Math.max(W, H);
+
+    /* 深空底色：靛蓝 → 紫罗兰 → 近黑 */
+    const base = g.createLinearGradient(W * 0.08, 0, W * 0.92, H);
+    base.addColorStop(0, '#090617');
+    base.addColorStop(0.30, '#130b28');
+    base.addColorStop(0.58, '#0c0719');
+    base.addColorStop(1, '#04030a');
     g.fillStyle = base;
     g.fillRect(0, 0, W, H);
 
-    /* 冷雾团 */
-    const blobs = [
-      [0.20, 0.24, 0.36, 'rgba(26,72,96,0.26)'],
-      [0.80, 0.20, 0.30, 'rgba(34,56,104,0.22)'],
-      [0.50, 0.94, 0.42, 'rgba(78,52,26,0.09)']
+    /* 远处的星云团：压得很淡，只做氛围 */
+    const neb = [
+      [0.14, 0.24, 0.46, 'rgba(126,66,206,0.075)'],
+      [0.84, 0.13, 0.38, 'rgba(196,72,152,0.070)'],
+      [0.70, 0.78, 0.42, 'rgba(80,74,208,0.055)'],
+      [0.26, 0.88, 0.40, 'rgba(206,96,170,0.050)'],
+      [0.52, 0.46, 0.62, 'rgba(104,54,170,0.040)']
     ];
-    for (const b of blobs) {
-      const r = Math.max(W, H) * b[2];
-      const rg = g.createRadialGradient(W * b[0], H * b[1], 0, W * b[0], H * b[1], r);
-      rg.addColorStop(0, b[3]);
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < neb.length; i++) {
+      const nb = neb[i];
+      const r = maxDim * nb[2];
+      const rg = g.createRadialGradient(W * nb[0], H * nb[1], 0, W * nb[0], H * nb[1], r);
+      rg.addColorStop(0, nb[3]);
+      rg.addColorStop(0.42, nb[3].replace(/,[\d.]+\)$/, ',0.028)'));
+      rg.addColorStop(0.75, nb[3].replace(/,[\d.]+\)$/, ',0.008)'));
       rg.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = rg;
       g.fillRect(0, 0, W, H);
     }
+    g.restore();
 
-    /* 星点 */
-    const n = Math.round(Math.min(170, (W * H) / 9500));
-    for (let i = 0; i < n; i++) {
-      const x = Math.random() * W;
-      const y = Math.random() * H * 0.9;
-      const r = Math.random() * 1.0 + 0.2;
-      const a = Math.random() * 0.32 + 0.04;
-      g.fillStyle = 'rgba(' + (Math.random() < 0.22 ? '196,218,255' : '255,248,232') + ',' + a.toFixed(3) + ')';
-      g.beginPath();
-      g.arc(x, y, r, 0, TAU);
-      g.fill();
+    /* 银河：由若干絮状团块串成，避免看起来像一束探照灯 */
+    const ang = -0.42;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const bandLen = maxDim * 1.3;
+    const bandW = maxDim * 0.15;
+
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+
+    /* 1. 外圈弥漫 */
+    for (let i = 0; i < 11; i++) {
+      const t = (i / 10) - 0.5;
+      const d = t * bandLen * 0.86 + rand(-1, 1) * maxDim * 0.03;
+      const off = rand(-0.55, 0.55) * bandW;
+      const x = cx + ca * d - sa * off;
+      const y = bandCy + sa * d + ca * off;
+      const w = maxDim * rand(0.16, 0.30) * (1 - Math.abs(t) * 0.45);
+      g.save();
+      g.translate(x, y);
+      g.rotate(ang);
+      g.scale(1, rand(0.28, 0.46));
+      const rg = g.createRadialGradient(0, 0, 0, 0, 0, w);
+      rg.addColorStop(0, 'rgba(154,114,232,0.075)');
+      rg.addColorStop(0.5, 'rgba(138,96,220,0.038)');
+      rg.addColorStop(1, 'rgba(120,84,210,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(0, 0, w, 0, TAU); g.fill();
+      g.restore();
     }
 
-    /* 暗角 */
-    const vg = g.createRadialGradient(cx, cy, Math.max(W, H) * 0.26, cx, cy, Math.max(W, H) * 0.80);
+    /* 2. 内圈亮芯：断续、偏白 */
+    for (let i = 0; i < 9; i++) {
+      const t = (i / 8) - 0.5;
+      const d = t * bandLen * 0.72;
+      const off = rand(-0.3, 0.3) * bandW * 0.55;
+      const x = cx + ca * d - sa * off;
+      const y = bandCy + sa * d + ca * off;
+      const w = maxDim * rand(0.07, 0.13) * (1 - Math.abs(t) * 0.55);
+      g.save();
+      g.translate(x, y);
+      g.rotate(ang);
+      g.scale(1, rand(0.34, 0.52));
+      const rg = g.createRadialGradient(0, 0, 0, 0, 0, w);
+      rg.addColorStop(0, 'rgba(255,238,252,0.085)');
+      rg.addColorStop(0.45, 'rgba(238,206,248,0.045)');
+      rg.addColorStop(1, 'rgba(220,180,240,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(0, 0, w, 0, TAU); g.fill();
+      g.restore();
+    }
+    g.restore();
+
+    /* 3. 暗尘埃带：横切银河的几道暗流 */
+    g.save();
+    g.globalCompositeOperation = 'source-over';
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 5) - 0.5;
+      const d = t * bandLen * 0.78 + rand(-1, 1) * maxDim * 0.02;
+      const off = rand(-0.45, 0.45) * bandW * 0.8;
+      const x = cx + ca * d - sa * off;
+      const y = bandCy + sa * d + ca * off;
+      const w = maxDim * rand(0.10, 0.20);
+      g.save();
+      g.translate(x, y);
+      g.rotate(ang + rand(-0.12, 0.12));
+      g.scale(1, rand(0.16, 0.30));
+      const rg = g.createRadialGradient(0, 0, 0, 0, 0, w);
+      rg.addColorStop(0, 'rgba(6,4,14,0.20)');
+      rg.addColorStop(0.55, 'rgba(6,4,14,0.09)');
+      rg.addColorStop(1, 'rgba(6,4,14,0)');
+      g.fillStyle = rg;
+      g.beginPath(); g.arc(0, 0, w, 0, TAU); g.fill();
+      g.restore();
+    }
+    g.restore();
+
+    /* 4. 银河里的密集星尘（垂直于带轴做近似高斯分布） */
+    const dustN = Math.round(clamp((W * H) / 480, 800, 3200));
+    for (let i = 0; i < dustN; i++) {
+      const d = (Math.random() - 0.5) * bandLen * 1.35;
+      const u = (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+      const off = u * bandW;
+      const x = cx + ca * d - sa * off;
+      const y = bandCy + sa * d + ca * off;
+      if (x < -20 || x > W + 20 || y < -20 || y > H + 20) continue;
+      const big = Math.random() < 0.035;
+      const r = big ? 1.0 + Math.random() * 1.2 : Math.random() * 0.9 + 0.14;
+      const a = (0.14 + Math.random() * 0.62) * (1 - Math.abs(u) * 0.55);
+      const t = Math.random();
+      const col = t < 0.48 ? '255,248,252' : (t < 0.80 ? '226,204,255' : '255,208,230');
+      g.fillStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')';
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+
+    /* 散落星空 + 少量带十字光芒的亮星 */
+    const starN = Math.round(clamp((W * H) / 6500, 90, 260));
+    for (let i = 0; i < starN; i++) {
+      const x = Math.random() * W;
+      const y = Math.random() * H * 0.95;
+      const flared = Math.random() < 0.05;
+      const r = flared ? 1.1 + Math.random() * 1.0 : Math.random() * 0.8 + 0.18;
+      const a = flared ? 0.55 + Math.random() * 0.35 : 0.06 + Math.random() * 0.30;
+      const t = Math.random();
+      const col = t < 0.72 ? '255,246,252' : (t < 0.90 ? '216,198,255' : '255,206,226');
+      g.fillStyle = 'rgba(' + col + ',' + a.toFixed(3) + ')';
+      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+
+      if (flared) {
+        const rr = r * 10;
+        const lg = g.createLinearGradient(x - rr, y, x + rr, y);
+        lg.addColorStop(0, 'rgba(255,240,250,0)');
+        lg.addColorStop(0.5, 'rgba(255,240,250,' + (a * 0.42).toFixed(3) + ')');
+        lg.addColorStop(1, 'rgba(255,240,250,0)');
+        g.fillStyle = lg;
+        g.fillRect(x - rr, y - 0.6, rr * 2, 1.2);
+
+        const lv = g.createLinearGradient(x, y - rr, x, y + rr);
+        lv.addColorStop(0, 'rgba(255,240,250,0)');
+        lv.addColorStop(0.5, 'rgba(255,240,250,' + (a * 0.32).toFixed(3) + ')');
+        lv.addColorStop(1, 'rgba(255,240,250,0)');
+        g.fillStyle = lv;
+        g.fillRect(x - 0.6, y - rr, 1.2, rr * 2);
+      }
+    }
+
+    /* 暗角（带一点紫） */
+    const vg = g.createRadialGradient(cx, H * 0.52, maxDim * 0.24, cx, H * 0.52, maxDim * 0.88);
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, 'rgba(0,0,0,0.62)');
+    vg.addColorStop(0.70, 'rgba(6,2,12,0.32)');
+    vg.addColorStop(1, 'rgba(3,1,8,0.74)');
     g.fillStyle = vg;
     g.fillRect(0, 0, W, H);
 
-    /* 底部压暗，给文案留出干净的底 */
-    const fade = g.createLinearGradient(0, H * 0.72, 0, H);
-    fade.addColorStop(0, 'rgba(3,6,12,0)');
-    fade.addColorStop(0.62, 'rgba(3,6,12,0.62)');
-    fade.addColorStop(1, 'rgba(3,5,10,0.92)');
-    g.fillStyle = fade;
-    g.fillRect(0, H * 0.70, W, H * 0.30);
+    /* 底部压暗：用椭圆光池做，避免出现一条直线边 */
+    const bg2 = g.createRadialGradient(cx, H * 1.16, 0, cx, H * 1.16, H * 0.66);
+    bg2.addColorStop(0, 'rgba(4,3,10,0.92)');
+    bg2.addColorStop(0.45, 'rgba(4,3,10,0.55)');
+    bg2.addColorStop(0.75, 'rgba(4,3,10,0.18)');
+    bg2.addColorStop(1, 'rgba(4,3,10,0)');
+    g.fillStyle = bg2;
+    g.fillRect(0, 0, W, H);
 
     /* 胶片颗粒（平铺纹理） */
     if (!grainCanvas) {
@@ -575,7 +702,7 @@
     if (!snowOn) return;
     for (const f of snow) {
       ctx.beginPath();
-      ctx.fillStyle = 'rgba(234,244,255,' + f.a.toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(255,240,248,' + f.a.toFixed(3) + ')';
       ctx.arc(f.x, f.y, f.r, 0, TAU);
       ctx.fill();
     }
@@ -592,10 +719,10 @@
     ctx.translate(cx, cy + s * 0.004);
     ctx.scale(1, 0.22);
     const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 1.55);
-    rg.addColorStop(0, 'rgba(255,198,124,0.26)');
-    rg.addColorStop(0.16, 'rgba(255,170,88,0.13)');
-    rg.addColorStop(0.42, 'rgba(150,190,232,0.045)');
-    rg.addColorStop(1, 'rgba(120,170,220,0)');
+    rg.addColorStop(0, 'rgba(255,158,200,0.28)');
+    rg.addColorStop(0.16, 'rgba(255,126,178,0.14)');
+    rg.addColorStop(0.42, 'rgba(206,158,255,0.05)');
+    rg.addColorStop(1, 'rgba(186,140,255,0)');
     ctx.fillStyle = rg;
     ctx.beginPath(); ctx.arc(0, 0, s * 1.55, 0, TAU); ctx.fill();
 
@@ -603,9 +730,9 @@
     ctx.translate(0, -s * 0.06);
     ctx.scale(1, 0.28);
     const mg = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 2.1);
-    mg.addColorStop(0, 'rgba(150,190,235,0.055)');
-    mg.addColorStop(0.45, 'rgba(130,175,225,0.03)');
-    mg.addColorStop(1, 'rgba(120,170,220,0)');
+    mg.addColorStop(0, 'rgba(246,168,214,0.06)');
+    mg.addColorStop(0.45, 'rgba(214,150,246,0.032)');
+    mg.addColorStop(1, 'rgba(186,140,255,0)');
     ctx.fillStyle = mg;
     ctx.beginPath(); ctx.arc(0, 0, s * 2.1, 0, TAU); ctx.fill();
     ctx.restore();
@@ -645,9 +772,9 @@
     ctx.translate(cx, cy);
     ctx.scale(1, 1.55);
     const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    rg.addColorStop(0, 'rgba(44,124,92,0.15)');
-    rg.addColorStop(0.40, 'rgba(24,86,74,0.08)');
-    rg.addColorStop(1, 'rgba(10,40,44,0)');
+    rg.addColorStop(0, 'rgba(206,86,150,0.15)');
+    rg.addColorStop(0.40, 'rgba(136,50,110,0.08)');
+    rg.addColorStop(1, 'rgba(58,10,46,0)');
     ctx.fillStyle = rg;
     ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
     ctx.restore();
@@ -673,18 +800,18 @@
     g.closePath();
 
     const lg = g.createLinearGradient(0, h * 0.05, 0, h);
-    lg.addColorStop(0, 'rgba(24,74,56,0.50)');
-    lg.addColorStop(0.35, 'rgba(16,56,46,0.66)');
-    lg.addColorStop(0.72, 'rgba(11,40,36,0.78)');
-    lg.addColorStop(1, 'rgba(7,26,26,0.62)');
+    lg.addColorStop(0, 'rgba(128,34,84,0.50)');
+    lg.addColorStop(0.35, 'rgba(98,24,64,0.66)');
+    lg.addColorStop(0.72, 'rgba(68,14,46,0.78)');
+    lg.addColorStop(1, 'rgba(44,8,32,0.62)');
     g.fillStyle = lg;
     g.fill();
 
     /* 中心微弱透光，避免整块死黑 */
     g.globalCompositeOperation = 'lighter';
     const rg = g.createRadialGradient(w * 0.5, h * 0.72, 0, w * 0.5, h * 0.72, w * 0.5);
-    rg.addColorStop(0, 'rgba(70,140,96,0.16)');
-    rg.addColorStop(1, 'rgba(70,140,96,0)');
+    rg.addColorStop(0, 'rgba(232,120,176,0.16)');
+    rg.addColorStop(1, 'rgba(232,120,176,0)');
     g.fillStyle = rg;
     g.beginPath(); g.arc(w * 0.5, h * 0.72, w * 0.5, 0, TAU); g.fill();
 
@@ -851,7 +978,7 @@
     /* 外光晕：明暗与直径一起呼吸 */
     const hs = R * (11.0 + 5.0 * tw + 2.6 * flash);
     ctx.globalAlpha = glowAmt;
-    ctx.drawImage(glow('255,226,152', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
+    ctx.drawImage(glow('255,232,186', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
 
     /* 内层白核心：闪烁时更“烫” */
     const cs = R * (2.2 + 1.8 * tw + 0.95 * flash);
@@ -862,9 +989,9 @@
     const ray = R * (5.0 + 4.0 * tw) * (1 + 0.28 * flash);
     const grad = (x1, y1, x2, y2, a) => {
       const lg = ctx.createLinearGradient(x1, y1, x2, y2);
-      lg.addColorStop(0, 'rgba(255,226,150,0)');
-      lg.addColorStop(0.5, 'rgba(255,244,210,' + a + ')');
-      lg.addColorStop(1, 'rgba(255,226,150,0)');
+      lg.addColorStop(0, 'rgba(255,228,180,0)');
+      lg.addColorStop(0.5, 'rgba(255,246,230,' + a + ')');
+      lg.addColorStop(1, 'rgba(255,228,180,0)');
       return lg;
     };
     const thin = Math.max(1, R * (0.08 + 0.05 * tw));
@@ -903,8 +1030,8 @@
     ctx.closePath();
     const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.55);
     sg.addColorStop(0, 'rgba(255,255,252,1)');
-    sg.addColorStop(0.42, 'rgba(255,240,190,' + (0.94 + 0.06 * tw).toFixed(3) + ')');
-    sg.addColorStop(1, 'rgba(244,192,98,0.82)');
+    sg.addColorStop(0.42, 'rgba(255,242,214,' + (0.94 + 0.06 * tw).toFixed(3) + ')');
+    sg.addColorStop(1, 'rgba(246,182,132,0.85)');
     ctx.fillStyle = sg;
     ctx.globalAlpha = clamp(0.76 + 0.20 * tw + 0.06 * flash, 0, 1);
     ctx.fill();
@@ -930,7 +1057,7 @@
       d.y += d.vy * dt;
       const gs = d.r * 12;
       ctx.globalAlpha = d.life * d.life * 0.7;
-      ctx.drawImage(glow('255,236,180', 32), d.x - gs * 0.5, d.y - gs * 0.5, gs, gs);
+      ctx.drawImage(glow('255,232,200', 32), d.x - gs * 0.5, d.y - gs * 0.5, gs, gs);
     }
 
     ctx.restore();
@@ -965,7 +1092,7 @@
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 45,
         life: 1, decay: rand(0.55, 1.35),
         r: rand(0.7, 2.0),
-        c: Math.random() < 0.6 ? '255,232,170' : '208,236,255'
+        c: Math.random() < 0.6 ? '255,228,198' : '240,206,255'
       });
     }
   }
