@@ -1071,7 +1071,7 @@
   function buildHeartDots() {
     HEART_DOTS.length = 0;
 
-    /* 先密采样，再按弧长等距重采样，避免心尖和凹口处扎堆 */
+    /* 1) 密采样 → 居中 → 宽归一化为 1，算出累积弧长 */
     const N = 720;
     const pts = [];
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
@@ -1085,7 +1085,7 @@
     }
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
-    const sc = 1 / (maxX - minX);       /* 宽度归一化到 1 */
+    const sc = 1 / (maxX - minX);
 
     const raw = [];
     let total = 0;
@@ -1098,23 +1098,44 @@
       prev = [x, y];
     }
 
-    const COUNT = 62;
-    let j = 0;
-    for (let k = 0; k < COUNT; k++) {
-      const target = (k / COUNT) * total;
-      while (j < raw.length - 2 && raw[j + 1].d < target) j++;
-      const a = raw[j], b = raw[j + 1];
-      const span = b.d - a.d || 1;
-      const f = (target - a.d) / span;
-      const t = Math.random();
-      HEART_DOTS.push({
-        hx: a.x + (b.x - a.x) * f,
-        hy: a.y + (b.y - a.y) * f,
-        size: rand(0.040, 0.082),
-        ph: Math.random() * TAU,
-        sp: rand(0.8, 2.4),
-        col: t < 0.62 ? '255,240,248' : (t < 0.86 ? '255,198,224' : '255,228,196')
-      });
+    /* 2) 五条同心轮廓叠成一条厚星带：
+          层间距小于星点直径，互相咬合成"厚"，但每层仍能数出星点 */
+    const LAYERS = [
+      { s: 1.000, n: 98, jit: 0.012, a0: 0.72, a1: 1.00 },
+      { s: 0.940, n: 94, jit: 0.014, a0: 0.62, a1: 0.94 },
+      { s: 0.880, n: 90, jit: 0.016, a0: 0.52, a1: 0.86 },
+      { s: 0.820, n: 84, jit: 0.018, a0: 0.42, a1: 0.76 },
+      { s: 0.760, n: 78, jit: 0.020, a0: 0.32, a1: 0.64 }
+    ];
+
+    for (let li = 0; li < LAYERS.length; li++) {
+      const L = LAYERS[li];
+      const phase = li * 0.37;          /* 逐层错开，避免星点排成放射状 */
+      let j = 0;
+      for (let k = 0; k < L.n; k++) {
+        let target = ((k + phase) / L.n) * total;
+        target = (target % total + total) % total;
+
+        while (j < raw.length - 2 && raw[j + 1].d < target) j++;
+        while (j > 0 && raw[j].d > target) j--;
+
+        const a = raw[j], b = raw[j + 1];
+        const span = b.d - a.d || 1;
+        const f = clamp((target - a.d) / span, 0, 1);
+
+        const scl = L.s * (1 + rand(-L.jit, L.jit));
+        const t = Math.random();
+        HEART_DOTS.push({
+          hx: (a.x + (b.x - a.x) * f) * scl,
+          hy: (a.y + (b.y - a.y) * f) * scl,
+          size: rand(0.034, 0.076) * (1 - li * 0.05),
+          ph: Math.random() * TAU,
+          sp: rand(0.8, 2.4),
+          al: rand(L.a0, L.a1),
+          col: t < 0.56 ? '255,242,250'
+             : (t < 0.82 ? '255,198,224' : '255,228,196')
+        });
+      }
     }
   }
 
@@ -1133,8 +1154,8 @@
     ctx.globalCompositeOperation = 'lighter';
 
     /* 外层光晕：只有光，没有形状 */
-    const hs = base * (0.48 + 0.20 * tw + 0.18 * flash) * beat;
-    ctx.globalAlpha = clamp(0.20 + 0.30 * tw + 0.18 * flash, 0, 1) * vis;
+    const hs = base * (0.54 + 0.22 * tw + 0.20 * flash) * beat;
+    ctx.globalAlpha = clamp(0.26 + 0.34 * tw + 0.20 * flash, 0, 1) * vis;
     ctx.drawImage(glow('255,198,226', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
 
     /* 内层白雾：让心周围发亮 */
@@ -1143,16 +1164,16 @@
     ctx.drawImage(glow('255,246,250', 64), x - bs * 0.5, y - bs * 0.5, bs, bs);
 
     /* 空心爱心：沿心形排布的小星点，中心留空 */
-    const K = starP.ps * 0.42 * beat * (1 + 0.05 * flash) * (0.55 + 0.45 * vis);
+    const K = starP.ps * 0.50 * beat * (1 + 0.05 * flash) * (0.55 + 0.45 * vis);
     const breathe = 0.5 + 0.5 * tw;
     for (let i = 0; i < HEART_DOTS.length; i++) {
       const d = HEART_DOTS[i];
       const flick = 0.55 + 0.45 * Math.sin(time * d.sp + d.ph);
-      const jit = Math.sin(time * 0.9 + d.ph) * 0.006 * K;
+      const jit = Math.sin(time * 0.9 + d.ph) * 0.007 * K;
       const px = x + d.hx * K + jit;
-      const py = y + d.hy * K + Math.cos(time * 0.8 + d.ph) * 0.006 * K;
+      const py = y + d.hy * K + Math.cos(time * 0.8 + d.ph) * 0.007 * K;
       const gs = K * d.size * (0.75 + 0.5 * flick) * (1 + 0.18 * flash);
-      ctx.globalAlpha = clamp((0.28 + 0.52 * flick) * (0.55 + 0.45 * breathe), 0, 1) * vis;
+      ctx.globalAlpha = clamp(d.al * (0.55 + 0.55 * flick) * (0.60 + 0.40 * breathe), 0, 1) * vis;
       ctx.drawImage(glow(d.col, 32), px - gs * 0.5, py - gs * 0.5, gs, gs);
     }
 
