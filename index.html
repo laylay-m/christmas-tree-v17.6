@@ -1058,89 +1058,104 @@
   let dustTimer = 0;
   let starVis = 1;
 
+  /* ---- 发光的爱心（预渲染：多层模糊叠出柔边） ---- */
+  let heartSprite = null;
+  function buildHeartSprite() {
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    const cx = S / 2, cy = S / 2;
+
+    /* 心形路径：w 宽、h 高，顶点在 cy 上方 */
+    const heartPath = (gg, w, h) => {
+      const x = cx, y = cy - h * 0.42;
+      gg.beginPath();
+      gg.moveTo(x, y + h * 0.28);
+      gg.bezierCurveTo(x, y, x - w * 0.5, y, x - w * 0.5, y + h * 0.30);
+      gg.bezierCurveTo(x - w * 0.5, y + h * 0.60, x - w * 0.23, y + h * 0.80, x, y + h * 1.04);
+      gg.bezierCurveTo(x + w * 0.23, y + h * 0.80, x + w * 0.5, y + h * 0.60, x + w * 0.5, y + h * 0.30);
+      gg.bezierCurveTo(x + w * 0.5, y, x, y, x, y + h * 0.28);
+      gg.closePath();
+    };
+
+    /* 1. 外层大模糊：把轮廓彻底糊开，做光晕边 */
+    g.save();
+    try { g.filter = 'blur(13px)'; } catch (e) {}
+    const og = g.createRadialGradient(cx, cy, 0, cx, cy, S * 0.5);
+    og.addColorStop(0, 'rgba(255,206,230,0.62)');
+    og.addColorStop(0.5, 'rgba(255,166,204,0.31)');
+    og.addColorStop(1, 'rgba(255,150,196,0)');
+    g.fillStyle = og;
+    heartPath(g, S * 0.62, S * 0.56);
+    g.fill();
+    g.restore();
+
+    /* 2. 中层：中等模糊，形还在，边已经虚了 */
+    g.save();
+    try { g.filter = 'blur(5px)'; } catch (e) {}
+    const mg = g.createRadialGradient(cx, cy - S * 0.06, 0, cx, cy, S * 0.34);
+    mg.addColorStop(0, 'rgba(255,250,253,0.95)');
+    mg.addColorStop(0.42, 'rgba(255,214,235,0.95)');
+    mg.addColorStop(1, 'rgba(255,168,206,0.30)');
+    g.fillStyle = mg;
+    heartPath(g, S * 0.44, S * 0.40);
+    g.fill();
+    g.restore();
+
+    /* 3. 核心：极轻的模糊高光 */
+    g.save();
+    try { g.filter = 'blur(2px)'; } catch (e) {}
+    const cg = g.createRadialGradient(cx, cy - S * 0.08, 0, cx, cy - S * 0.02, S * 0.18);
+    cg.addColorStop(0, 'rgba(255,255,255,0.92)');
+    cg.addColorStop(0.55, 'rgba(255,240,248,0.45)');
+    cg.addColorStop(1, 'rgba(255,214,234,0)');
+    g.fillStyle = cg;
+    heartPath(g, S * 0.30, S * 0.27);
+    g.fill();
+    g.restore();
+
+    heartSprite = c;
+  }
+
   function drawStar(dt) {
     project(starP);
     const vis = starVis;
     const x = starP.px, y = starP.py;
-    const R = starP.ps * 0.073 * (0.45 + 0.55 * vis);
+    const base = starP.ps * (0.45 + 0.55 * vis);
 
-    /* 主闪烁 + 每隔几秒一次的短促爆闪 */
+    /* 主闪烁 + 周期爆闪 + 轻微心跳 */
     const tw = twinkleAt(time, 0);
     const flash = Math.pow(Math.max(0, Math.sin(time * 0.41)), 26);
-    const glowAmt = clamp(0.50 + 0.46 * tw + 0.26 * flash, 0, 1) * vis;
+    const beat = 1 + 0.045 * Math.sin(time * 1.5);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
 
-    /* 外光晕：明暗与直径一起呼吸 */
-    const hs = R * (9.2 + 4.2 * tw + 2.2 * flash);
-    ctx.globalAlpha = glowAmt;
-    ctx.drawImage(glow('255,232,186', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
+    /* 外层光晕：只有光，没有形状 */
+    const hs = base * (0.48 + 0.20 * tw + 0.18 * flash) * beat;
+    ctx.globalAlpha = clamp(0.20 + 0.30 * tw + 0.18 * flash, 0, 1) * vis;
+    ctx.drawImage(glow('255,198,226', 128), x - hs * 0.5, y - hs * 0.5, hs, hs);
 
-    /* 内层白核心：闪烁时更“烫” */
-    const cs = R * (2.2 + 1.8 * tw + 0.95 * flash);
-    ctx.globalAlpha = clamp(0.22 + 0.40 * tw + 0.16 * flash, 0, 1) * vis;
-    ctx.drawImage(glow('255,252,240', 64), x - cs * 0.5, y - cs * 0.5, cs, cs);
+    /* 内层白雾：让心周围发亮 */
+    const bs = base * (0.24 + 0.12 * tw) * beat;
+    ctx.globalAlpha = clamp(0.12 + 0.22 * tw + 0.12 * flash, 0, 1) * vis;
+    ctx.drawImage(glow('255,246,250', 64), x - bs * 0.5, y - bs * 0.5, bs, bs);
 
-    /* 四道光芒：长度随闪烁伸缩 */
-    const ray = R * (5.0 + 4.0 * tw) * (1 + 0.28 * flash);
-    const grad = (x1, y1, x2, y2, a) => {
-      const lg = ctx.createLinearGradient(x1, y1, x2, y2);
-      lg.addColorStop(0, 'rgba(255,228,180,0)');
-      lg.addColorStop(0.5, 'rgba(255,246,230,' + a + ')');
-      lg.addColorStop(1, 'rgba(255,228,180,0)');
-      return lg;
-    };
-    const thin = Math.max(1, R * (0.08 + 0.05 * tw));
-    const rayA = (0.10 + 0.30 * tw + 0.18 * flash) * vis;
-    ctx.fillStyle = grad(x - ray, y, x + ray, y, rayA);
-    ctx.fillRect(x - ray, y - thin * 0.5, ray * 2, thin);
-    ctx.fillStyle = grad(x, y - ray, x, y + ray, rayA * 0.82);
-    ctx.fillRect(x - thin * 0.5, y - ray, thin, ray * 2);
-
-    /* 斜向细光：独立相位，出现得没那么规律 */
-    const tw2 = twinkleAt(time * 0.83, 1.9);
-    const dRay = ray * (0.42 + 0.26 * tw2);
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.PI / 4);
-    const dA = 0.03 + 0.14 * tw2;
-    ctx.fillStyle = grad(-dRay, 0, dRay, 0, dA);
-    ctx.fillRect(-dRay, -thin * 0.22, dRay * 2, thin * 0.44);
-    ctx.fillStyle = grad(0, -dRay, 0, dRay, dA * 0.85);
-    ctx.fillRect(-thin * 0.22, -dRay, thin * 0.44, dRay * 2);
-    ctx.restore();
-
-    /* 五角星本体 */
-    const scl = 0.96 + 0.06 * tw + 0.05 * flash;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(Math.sin(time * 0.3) * 0.045);
-    ctx.scale(scl, scl);
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const rr = i % 2 === 0 ? R * 1.55 : R * 0.56;
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
-      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    /* 爱心本体（自带柔边） */
+    if (heartSprite) {
+      const K = starP.ps * 0.50 * beat * (1 + 0.05 * flash) * (0.55 + 0.45 * vis);
+      ctx.globalAlpha = clamp(0.62 + 0.30 * tw + 0.14 * flash, 0, 1) * vis;
+      ctx.drawImage(heartSprite, x - K * 0.5, y - K * 0.5 - K * 0.02, K, K);
     }
-    ctx.closePath();
-    const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.55);
-    sg.addColorStop(0, 'rgba(255,255,252,1)');
-    sg.addColorStop(0.42, 'rgba(255,242,214,' + (0.94 + 0.06 * tw).toFixed(3) + ')');
-    sg.addColorStop(1, 'rgba(246,182,132,0.85)');
-    ctx.fillStyle = sg;
-    ctx.globalAlpha = clamp(0.76 + 0.20 * tw + 0.06 * flash, 0, 1) * vis;
-    ctx.fill();
-    ctx.restore();
 
-    /* 星尘：从星上飘出去的小火星 */
+    /* 心尘：从心上飘出去的小火星 */
     dustTimer -= dt;
     if (dustTimer <= 0 && !reduceMotion) {
       dustTimer = rand(0.12, 0.4);
       starDust.push({
-        x: x + rand(-R * 0.9, R * 0.9),
-        y: y + rand(-R * 0.7, R * 0.5),
+        x: x + rand(-base * 0.10, base * 0.10),
+        y: y + rand(-base * 0.08, base * 0.05),
         vx: rand(-7, 7), vy: rand(-30, -10),
         life: 1, decay: rand(0.30, 0.55), r: rand(0.3, 0.85)
       });
@@ -1154,7 +1169,7 @@
       d.y += d.vy * dt;
       const gs = d.r * 12;
       ctx.globalAlpha = d.life * d.life * 0.7;
-      ctx.drawImage(glow('255,232,200', 32), d.x - gs * 0.5, d.y - gs * 0.5, gs, gs);
+      ctx.drawImage(glow('255,214,236', 32), d.x - gs * 0.5, d.y - gs * 0.5, gs, gs);
     }
 
     ctx.restore();
@@ -1838,6 +1853,7 @@
   buildTree();
   buildStarRing();
   buildOrbits();
+  buildHeartSprite();
   resize();
   requestAnimationFrame(frame);
 
