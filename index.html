@@ -237,6 +237,8 @@
   const foliage = [];
   const lights = [];
   const baubles = [];
+  const twinkles = [];   // 枝头短闪的小星
+  const flakes = [];     // 冰晶雪花片
   const bokeh = [];
   const sparkles = [];
   const bed = [];        // 地面积雪上的碎光
@@ -381,18 +383,56 @@
       lights.push(p);
     }
 
-    /* ---- 5) 挂饰：挂在枝尖 ---- */
-    for (let i = 0; i < 38; i++) {
+    /* ---- 5) 挂饰：挂在枝尖，大小分三档 ---- */
+    for (let i = 0; i < 78; i++) {
       const t = Math.pow(Math.random(), 0.85) * 0.90;
       const tier = Math.round(t * (TIERS - 2));
       const tierY = 0.13 + (tier / (TIERS - 1)) * (TREE_H - 0.40);
       const tierR = TREE_R * Math.pow(1 - tier / (TIERS - 1), 0.88);
       const a = Math.random() * TAU;
       const r = tierR * rand(0.86, 1.0);
-      const p = P(Math.cos(a) * r, tierY - rand(0.03, 0.10), Math.sin(a) * r,
-        rand(0.019, 0.029), BRANCH_COLORS[i % BRANCH_COLORS.length], 1);
-      p.tw = rand(0.9, 1.9);
+      const big = Math.random() < 0.22;
+      const p = P(Math.cos(a) * r, tierY - rand(0.03, 0.11), Math.sin(a) * r,
+        big ? rand(0.026, 0.036) : rand(0.011, 0.023),
+        BRANCH_COLORS[i % BRANCH_COLORS.length], 1);
+      p.tw = rand(0.9, 2.2);
       baubles.push(p);
+    }
+
+    /* ---- 5.2) 枝头小星：平日几乎看不见，隔几秒闪一下 ---- */
+    for (let i = 0; i < 120; i++) {
+      const t = Math.pow(Math.random(), 0.8) * 0.95;
+      const tier = Math.round(t * (TIERS - 2));
+      const tierY = 0.13 + (tier / (TIERS - 1)) * (TREE_H - 0.40);
+      const tierR = TREE_R * Math.pow(1 - tier / (TIERS - 1), 0.88);
+      const a = Math.random() * TAU;
+      const r = tierR * rand(0.78, 1.04);
+      const c = Math.random();
+      twinkles.push({
+        x: Math.cos(a) * r, y: tierY - rand(0.01, 0.09), z: Math.sin(a) * r,
+        size: rand(0.0038, 0.0092),
+        ph: Math.random() * TAU,
+        sp: rand(0.5, 1.6),
+        col: c < 0.52 ? '255,246,214' : (c < 0.84 ? '255,206,232' : '220,214,255')
+      });
+    }
+
+    /* ---- 5.3) 冰晶：三向细芒构成的小雪花 ---- */
+    for (let i = 0; i < 30; i++) {
+      const t = Math.pow(Math.random(), 0.8) * 0.92;
+      const tier = Math.round(t * (TIERS - 2));
+      const tierY = 0.13 + (tier / (TIERS - 1)) * (TREE_H - 0.40);
+      const tierR = TREE_R * Math.pow(1 - tier / (TIERS - 1), 0.88);
+      const a = Math.random() * TAU;
+      const r = tierR * rand(0.84, 1.02);
+      flakes.push({
+        x: Math.cos(a) * r, y: tierY - rand(0.05, 0.14), z: Math.sin(a) * r,
+        size: rand(0.0052, 0.0105),
+        a0: Math.random() * TAU,
+        spin: rand(-0.5, 0.5),
+        ph: Math.random() * TAU,
+        col: Math.random() < 0.6 ? '226,240,255' : '255,236,250'
+      });
     }
 
     /* ---- 6) 空气光尘（远离树身，只在四周漂浮） ---- */
@@ -972,6 +1012,66 @@
     ctx.restore();
   }
 
+  /* 枝头小星：大部分时间暗着，每颗按自己的节奏短促闪一下 */
+  function drawTwinkles(traceP) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const o of twinkles) {
+      if (o.y / TREE_H > traceP) continue;
+      project(o);
+      if (o.px < -30 || o.px > W + 30) continue;
+
+      const f = Math.pow(Math.max(0, Math.sin(time * o.sp * 1.9 + o.ph)), 9);
+      if (f < 0.015) continue;
+
+      const r = Math.min(o.size * o.ps, 8) * (0.7 + 1.7 * f);
+      const a = (0.22 + 0.78 * f) * o.near;
+
+      const gs = r * 7.5;
+      ctx.globalAlpha = a * 0.55;
+      ctx.drawImage(glow(o.col, 32), o.px - gs * 0.5, o.py - gs * 0.5, gs, gs);
+
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = 'rgba(' + o.col + ',0.96)';
+      ctx.fillRect(o.px - r * 2.4, o.py - r * 0.15, r * 4.8, r * 0.30);
+      ctx.fillRect(o.px - r * 0.15, o.py - r * 2.4, r * 0.30, r * 4.8);
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  /* 冰晶：三向细芒，慢慢自转 */
+  function drawFlakes(traceP) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const o of flakes) {
+      if (o.y / TREE_H > traceP) continue;
+      project(o);
+      if (o.px < -30 || o.px > W + 30) continue;
+
+      const s0 = Math.min(o.size * o.ps, 9);
+      if (s0 < 0.8) continue;
+      const tw = 0.6 + 0.4 * Math.sin(time * 1.3 + o.ph);
+
+      ctx.save();
+      ctx.translate(o.px, o.py);
+      ctx.rotate(o.a0 + time * o.spin);
+      ctx.globalAlpha = (0.28 + 0.42 * tw) * o.near;
+      ctx.fillStyle = 'rgba(' + o.col + ',0.92)';
+      for (let k = 0; k < 3; k++) {
+        ctx.fillRect(-s0 * 1.35, -s0 * 0.10, s0 * 2.7, s0 * 0.20);
+        ctx.rotate(Math.PI / 3);
+      }
+      /* 中心一点亮 */
+      ctx.globalAlpha = (0.35 + 0.5 * tw) * o.near;
+      const gs = s0 * 4;
+      ctx.drawImage(glow(o.col, 32), -gs * 0.5, -gs * 0.5, gs, gs);
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
   function drawDust() {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -1045,15 +1145,17 @@
 
       const g = glow(p.color, 64);
       const gs = r * 8;
-      ctx.globalAlpha = 0.34 * tw * p.near;
+      ctx.globalAlpha = 0.26 * tw * p.near;
       ctx.drawImage(g, p.px - gs * 0.5, p.py - gs * 0.5, gs, gs);
 
-      ctx.globalAlpha = 0.92 * p.near;
-      const rg = ctx.createRadialGradient(p.px - r * 0.35, p.py - r * 0.4, r * 0.04, p.px, p.py, r);
-      rg.addColorStop(0, 'rgba(255,255,255,0.98)');
-      rg.addColorStop(0.30, 'rgba(' + p.color + ',0.92)');
-      rg.addColorStop(0.78, 'rgba(' + p.color + ',0.55)');
-      rg.addColorStop(1, 'rgba(' + p.color + ',0.12)');
+      /* 球体：彩色为主，高光只是很小的一点，别整颗发白 */
+      ctx.globalAlpha = 0.95 * p.near;
+      const rg = ctx.createRadialGradient(p.px - r * 0.38, p.py - r * 0.42, r * 0.02, p.px, p.py, r);
+      rg.addColorStop(0, 'rgba(255,255,255,0.92)');
+      rg.addColorStop(0.14, 'rgba(' + p.color + ',0.98)');
+      rg.addColorStop(0.62, 'rgba(' + p.color + ',0.72)');
+      rg.addColorStop(0.90, 'rgba(' + p.color + ',0.34)');
+      rg.addColorStop(1, 'rgba(' + p.color + ',0.06)');
       ctx.fillStyle = rg;
       ctx.beginPath(); ctx.arc(p.px, p.py, r, 0, TAU); ctx.fill();
     }
@@ -1688,6 +1790,8 @@
       drawDust();
       if (traceP > 0.002) drawLights(dt, traceP);
       if (traceP > 0.002) drawBaubles(traceP);
+      if (traceP > 0.002) drawTwinkles(traceP);
+      if (traceP > 0.002) drawFlakes(traceP);
       drawOrbits(dt, true);
       drawGroundRings(groundA, true);
       if (tipP > 0.002) drawStar(dt);
