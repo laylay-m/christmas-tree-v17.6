@@ -200,7 +200,8 @@
   /* 相机 */
   let yaw = 0.62, yawV = 0, pitch = -0.155, dist = 4.0, distTarget = 3.92;
   let camAnim = 0;                       // 0→1 开机推镜
-  let autoSpin = true, lastInteract = 0, treeK = 0.0001;
+  let autoSpin = true, lastInteract = 0, treeK = 1;
+  let swirlP = 0, swirlFade = 0, treeReveal = 0;
   let time = 0, lastT = 0, snowOn = true;
 
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -246,7 +247,9 @@
     return {
       x, y, z, size, color, alpha,
       rgb: color.indexOf('rgba(') === 0 ? color.slice(5, -1) : color,
-      px: 0, py: 0, ps: 1, pd: 1, near: 1, ph: Math.random() * TAU
+      px: 0, py: 0, ps: 1, pd: 1, near: 1, ph: Math.random() * TAU,
+      t0: clamp(y / TREE_H, 0, 1),        /* 汇聚顺序：先下后上 */
+      sw: Math.random() * TAU             /* 各自从哪个角度旋进来 */
     };
   }
 
@@ -441,9 +444,26 @@
   let cosY = 1, sinY = 0, cosP = 1, sinP = 0, sBase = 1;
 
   function project(p) {
-    const x = p.x * treeK;
-    const y = p.y * treeK - Y0;
-    const z = p.z * treeK;
+    let x = p.x, y = p.y, z = p.z;
+
+    /* 开场：粒子绕树螺旋收拢，越靠上越晚落位 */
+    if (p.t0 !== undefined && swirlP < 0.999) {
+      const kk = clamp((swirlP - p.t0 * 0.56) / 0.44, 0, 1);
+      const b = 1 - easeOut(kk);
+      if (b > 0.0004) {
+        const ang = p.sw + b * 2.3;
+        const rr = 1 + b * 1.32;
+        const cs = Math.cos(ang), sn = Math.sin(ang);
+        const nx = (x * cs - z * sn) * rr;
+        const nz = (x * sn + z * cs) * rr;
+        x = nx; z = nz;
+        y = y + b * 0.80 + b * b * 0.60;     /* 从高空落下来 */
+      }
+    }
+
+    x *= treeK;
+    y = y * treeK - Y0;
+    z *= treeK;
     const X = x * cosY - z * sinY;
     const Z0 = x * sinY + z * cosY;
     const Y = y * cosP - Z0 * sinP;
@@ -785,46 +805,24 @@
     ctx.globalCompositeOperation = 'lighter';
     ctx.translate(cx, cy + s * 0.004);
     ctx.scale(1, 0.22);
-    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 1.55);
-    rg.addColorStop(0, 'rgba(255,196,220,0.24)');
-    rg.addColorStop(0.16, 'rgba(255,168,204,0.12)');
-    rg.addColorStop(0.42, 'rgba(214,178,255,0.045)');
-    rg.addColorStop(1, 'rgba(190,150,255,0)');
+    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 2.1);
+    rg.addColorStop(0, 'rgba(255,214,236,0.15)');
+    rg.addColorStop(0.16, 'rgba(232,178,220,0.07)');
+    rg.addColorStop(0.45, 'rgba(198,168,255,0.025)');
+    rg.addColorStop(1, 'rgba(180,150,255,0)');
     ctx.fillStyle = rg;
-    ctx.beginPath(); ctx.arc(0, 0, s * 1.55, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, s * 2.1, 0, TAU); ctx.fill();
 
     /* 贴近地面的冷雾 */
     ctx.translate(0, -s * 0.06);
     ctx.scale(1, 0.28);
     const mg = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 2.1);
-    mg.addColorStop(0, 'rgba(250,196,224,0.055)');
-    mg.addColorStop(0.45, 'rgba(222,174,248,0.030)');
+    mg.addColorStop(0, 'rgba(250,200,228,0.035)');
+    mg.addColorStop(0.45, 'rgba(224,178,248,0.018)');
     mg.addColorStop(1, 'rgba(190,150,255,0)');
     ctx.fillStyle = mg;
     ctx.beginPath(); ctx.arc(0, 0, s * 2.1, 0, TAU); ctx.fill();
     ctx.restore();
-  }
-
-  /* 雪地上的碎光 + 树的倒影 */
-  function drawBed(dt) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-
-    for (let i = 0; i < mirror.length; i++) {
-      const p = mirror[i];
-      if (p.y > -1.05) continue;                  // 只反射靠近地面的灯
-      project(p);
-      if (p.px < -60 || p.px > W + 60 || p.py > H + 60) continue;
-      const tw = 0.5 + 0.5 * Math.sin(time * p.tw + p.ph);
-      const rr = p.size * p.ps;
-      const gw = rr * 5;
-      const gh = rr * 12;
-      const fade = clamp(1 + p.y / 1.15, 0, 1);   // 越低越淡
-      ctx.globalAlpha = 0.062 * (0.55 + 0.45 * tw) * fade;
-      ctx.drawImage(glow(p.rgb, 64), p.px - gw * 0.5, p.py - gh * 0.5, gw, gh);
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
   }
 
   /* 树后的暗场：把银河压下去，树才立得住 */
@@ -912,7 +910,9 @@
     const halfW = TREE_R * baseP.ps * 1.02 * treeK;
     const hh = botY - topY;
     if (hh <= 4) return;
-    ctx.globalAlpha = 0.92;
+    const bodyA = clamp((treeReveal - 0.28) / 0.62, 0, 1);
+    if (bodyA <= 0.01) return;
+    ctx.globalAlpha = 0.92 * bodyA;
     ctx.drawImage(coneSprite, baseP.px - halfW, topY, halfW * 2, hh);
     ctx.globalAlpha = 1;
   }
@@ -933,7 +933,7 @@
       const r = p.size * p.ps;
       if (r < 0.25) continue;
       const gs = r * 3.5;
-      ctx.globalAlpha = p.alpha * p.near * 0.70;
+      ctx.globalAlpha = p.alpha * p.near * 0.70 * swirlFade;
       ctx.drawImage(glow(p.rgb, 32), p.px - gs * 0.5, p.py - gs * 0.5, gs, gs);
     }
     ctx.globalAlpha = 1;
@@ -941,6 +941,7 @@
 
   /* 方向性明暗：只作用在树体轮廓内 */
   function drawShade() {
+    if (treeReveal < 0.42) return;
     project(baseP); project(starP);
     const halfW = TREE_R * baseP.ps * 1.04 * treeK;
     const topY = starP.py + starP.ps * 0.05;
@@ -979,7 +980,7 @@
       if (p.px < -30 || p.px > W + 30) continue;
       const r = p.size * p.ps;
       const gs = r * 5.5;
-      ctx.globalAlpha = p.alpha * p.near;
+      ctx.globalAlpha = p.alpha * p.near * swirlFade;
       ctx.drawImage(glow(p.rgb, 32), p.px - gs * 0.5, p.py - gs * 0.5, gs, gs);
     }
     ctx.restore();
@@ -1006,11 +1007,27 @@
       ctx.arc(p.px, p.py, Math.max(0.45, rr * 0.42), 0, TAU);
       ctx.fill();
     }
-    /* 正在缠绕的那一点光 */
+    /* 正在缠绕的那一点光：光团 + 四芒，对应视频里爬升的那颗亮星 */
     if (head && traceP < 0.999) {
-      const gs = head.ps * 0.34;
-      ctx.globalAlpha = 0.85;
-      ctx.drawImage(glow('255,238,250', 128), head.px - gs * 0.5, head.py - gs * 0.5, gs, gs);
+      const gs = head.ps * 0.40;
+      ctx.globalAlpha = 0.90;
+      ctx.drawImage(glow('255,240,252', 128), head.px - gs * 0.5, head.py - gs * 0.5, gs, gs);
+
+      const ray = head.ps * 0.30;
+      const thin = Math.max(1, head.ps * 0.006);
+      const lg = ctx.createLinearGradient(head.px - ray, head.py, head.px + ray, head.py);
+      lg.addColorStop(0, 'rgba(255,226,246,0)');
+      lg.addColorStop(0.5, 'rgba(255,250,255,0.95)');
+      lg.addColorStop(1, 'rgba(255,226,246,0)');
+      ctx.fillStyle = lg;
+      ctx.fillRect(head.px - ray, head.py - thin * 0.5, ray * 2, thin);
+
+      const lv = ctx.createLinearGradient(head.px, head.py - ray, head.px, head.py + ray);
+      lv.addColorStop(0, 'rgba(255,226,246,0)');
+      lv.addColorStop(0.5, 'rgba(255,250,255,0.85)');
+      lv.addColorStop(1, 'rgba(255,226,246,0)');
+      ctx.fillStyle = lv;
+      ctx.fillRect(head.px - thin * 0.5, head.py - ray, thin, ray * 2);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
@@ -1340,114 +1357,164 @@
     ctx.globalAlpha = 1;
   }
 
-  /* ---- 树脚的星环 ---- */
-  const orbitStars = [];
-  function buildStarRing() {
-    orbitStars.length = 0;
-    for (let i = 0; i < 18; i++) {
-      orbitStars.push({
-        a: Math.random() * TAU,
-        sp: rand(0.06, 0.22) * (Math.random() < 0.5 ? 1 : -1),
-        r: rand(1.10, 1.48),
-        y: rand(0.0, 0.30),
-        size: rand(0.010, 0.022),
-        ph: Math.random() * TAU,
-        col: Math.random() < 0.45 ? '255,232,244'
-           : (Math.random() < 0.55 ? '255,226,186' : '222,206,255')
+  /* ---- 地面：雪原星点 + 同心波纹环 ----
+     性能要点：所有点按亮度分组，每组攒成一条路径一次 fill，
+     否则上千次 fillRect 会把软件光栅拖死。 */
+  const gDots = [[], [], []];    // 三组亮度，分开批量填充
+  const gRings = [[], [], []];
+  const gWaves = [];             // 由内向外扩散的行波
+  const gP = { x: 0, y: 0, z: 0, px: 0, py: 0, ps: 1, pd: 1, near: 1 };
+  const FIELD_A = [0.26, 0.48, 0.78];   /* 雪点三组亮度 */
+  const RING_A = [0.60, 0.82, 0.98];    /* 环三组亮度 */
+  let waveTimer = 0;
+
+  function buildGround() {
+    for (let i = 0; i < 3; i++) { gDots[i].length = 0; gRings[i].length = 0; }
+    gWaves.length = 0;
+
+    /* 1) 散落雪点：半径按幂分布，靠近树更密 */
+    const N = Math.round(clamp((W * H) / 580, 700, 2400));
+    for (let i = 0; i < N; i++) {
+      const ang = Math.random() * TAU;
+      const u = Math.pow(Math.random(), 0.58);
+      const r = (0.30 + u * 2.10) * TREE_R;
+      const grp = Math.random() < 0.42 ? 0 : (Math.random() < 0.62 ? 1 : 2);
+      gDots[grp].push({
+        x: Math.cos(ang) * r,
+        z: Math.sin(ang) * r,
+        ang: ang, r: r,
+        sz: rand(0.0044, 0.0110) * (1 - u * 0.28)
       });
+    }
+
+    /* 2) 同心环：8 圈 */
+    const RINGS = 8;
+    for (let k = 0; k < RINGS; k++) {
+      const rr = 0.74 + k * 0.158;
+      const n = Math.round(104 + k * 14);
+      const grp = k < 3 ? 2 : (k < 6 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * TAU + k * 0.43 + rand(-0.006, 0.006);
+        const rad = rr * TREE_R * (1 + rand(-0.034, 0.034));
+        gRings[grp].push({
+          x: Math.cos(ang) * rad,
+          z: Math.sin(ang) * rad,
+          ang: ang, r: rad, k: k,
+          sz: rand(0.0072, 0.0150)
+        });
+      }
     }
   }
 
-  function drawStarRing(alpha, dt) {
+  /* 地面波场：沿角度的行波 + 由内向外的涟漪 */
+  function waveY(ang, r, t) {
+    return Math.sin(ang * 3.0 + t * 1.05 - r * 1.7) * 0.032
+         + Math.sin(r * 3.1 - t * 1.9) * 0.017;
+  }
+
+  function drawGroundField(alpha) {
     if (alpha <= 0.01) return;
-    const segs = 150;
-    const rBase = TREE_R * 1.13;
-
+    const t = time;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-
-    for (let ring = 0; ring < 2; ring++) {
-      const rr = rBase * (ring === 0 ? 1 : 1.17);
-      const yy = 0.012 + ring * 0.022;
-      const baseA = ring === 0 ? 0.65 : 0.30;
-
-      const pts = [];
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * TAU;
-        ribbonP.x = Math.cos(a) * rr;
-        ribbonP.y = yy;
-        ribbonP.z = Math.sin(a) * rr;
-        project(ribbonP);
-        pts.push(ribbonP.px, ribbonP.py);
-      }
-
-      /* 柔和的光带底 */
+    ctx.globalCompositeOperation = 'source-over';   /* lighter + 大批量路径会让软件光栅爆内存 */
+    ctx.fillStyle = '#fff3fb';
+    for (let g = 0; g < 3; g++) {
+      const arr = gDots[g];
+      if (!arr.length) continue;
+      /* 整组亮度缓慢起伏，代替逐点闪烁 */
+      const breath = 0.80 + 0.20 * Math.sin(t * 1.3 + g * 2.1);
+      ctx.globalAlpha = clamp(FIELD_A[g] * breath, 0, 1) * alpha;
       ctx.beginPath();
-      ctx.moveTo(pts[0], pts[1]);
-      for (let i = 2; i < pts.length; i += 2) ctx.lineTo(pts[i], pts[i + 1]);
-      ctx.strokeStyle = 'rgba(255,198,232,' + (baseA * 0.20 * alpha).toFixed(3) + ')';
-      ctx.lineWidth = ring === 0 ? 11 : 7;
-      ctx.stroke();
-
-      /* 环线分成几段，靠观众这一侧更亮，避免像画上去的圆 */
-      const ARC = 8;
-      for (let k = 0; k < ARC; k++) {
-        const i0 = Math.floor((k / ARC) * segs);
-        const i1 = Math.floor(((k + 1) / ARC) * segs);
-        const mid = ((k + 0.5) / ARC) * TAU;
-        const near = 0.5 + 0.5 * Math.sin(mid);
-        ctx.beginPath();
-        ctx.moveTo(pts[i0 * 2], pts[i0 * 2 + 1]);
-        for (let i = i0 + 1; i <= i1; i++) ctx.lineTo(pts[i * 2], pts[i * 2 + 1]);
-        ctx.strokeStyle = 'rgba(255,218,238,' + (baseA * alpha * (0.28 + 0.72 * near)).toFixed(3) + ')';
-        ctx.lineWidth = (ring === 0 ? 1.6 : 1.1);
-        ctx.stroke();
+      for (let i = 0; i < arr.length; i++) {
+        const d = arr[i];
+        gP.x = d.x; gP.z = d.z;
+        gP.y = waveY(d.ang, d.r, t);
+        project(gP);
+        if (gP.px < -24 || gP.px > W + 24 || gP.py < -24 || gP.py > H + 24) continue;
+        const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
+        ctx.moveTo(gP.px + sz, gP.py);
+        ctx.arc(gP.px, gP.py, sz, 0, TAU);
       }
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
 
-      /* 环上缓慢绕行的两处高光 */
-      const head = time * (ring === 0 ? 0.35 : -0.22);
-      for (let k = 0; k < 2; k++) {
-        const a = head + k * Math.PI;
-        ribbonP.x = Math.cos(a) * rr;
-        ribbonP.y = yy;
-        ribbonP.z = Math.sin(a) * rr;
-        project(ribbonP);
-        const gs = ribbonP.ps * (ring === 0 ? 0.17 : 0.10);
-        ctx.globalAlpha = (ring === 0 ? 0.70 : 0.40) * alpha;
-        ctx.drawImage(glow(ring === 0 ? '255,238,250' : '255,226,192', 64),
-          ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+  /* front=false 画在树后，true 画在树前（靠观众那半圈压过树干） */
+  function drawGroundRings(alpha, front) {
+    if (alpha <= 0.01) return;
+    const t = time;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';   /* lighter + 大批量路径会让软件光栅爆内存 */
+    ctx.fillStyle = '#ffe6f3';
+    for (let g = 0; g < 3; g++) {
+      const arr = gRings[g];
+      if (!arr.length) continue;
+      const breath = 0.84 + 0.16 * Math.sin(t * 1.6 - g * 1.7);
+      ctx.globalAlpha = clamp(RING_A[g] * breath, 0, 1) * alpha;
+      ctx.beginPath();
+      for (let i = 0; i < arr.length; i++) {
+        const d = arr[i];
+        const pulse = 1 + 0.020 * Math.sin(t * 0.72 - d.k * 0.62);
+        gP.x = d.x * pulse; gP.z = d.z * pulse;
+        gP.y = waveY(d.ang, d.r * pulse, t);
+        project(gP);
+        if (gP.px < -24 || gP.px > W + 24 || gP.py < -24 || gP.py > H + 24) continue;
+        const isFront = gP.pd < dist;
+        if (isFront !== front) continue;
+        const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
+        ctx.moveTo(gP.px + sz, gP.py);
+        ctx.arc(gP.px, gP.py, sz, 0, TAU);
       }
+      ctx.fill();
     }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
 
-    /* 环上的碎光 */
-    for (let i = 0; i < 64; i++) {
-      const a = (i / 64) * TAU + time * 0.05;
-      const rr = rBase * (1 + 0.11 * (i % 2));
-      ribbonP.x = Math.cos(a) * rr;
-      ribbonP.y = 0.016;
-      ribbonP.z = Math.sin(a) * rr;
-      project(ribbonP);
-      const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * 1.6 + i));
-      const gs = ribbonP.ps * 0.032;
-      ctx.globalAlpha = 0.42 * tw * alpha;
-      ctx.drawImage(glow('255,240,250', 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+  /* 向外扩散的一圈涟漪：稀疏的点，越远越淡 */
+  function updateWaves(dt) {
+    waveTimer -= dt;
+    if (waveTimer <= 0) {
+      waveTimer = rand(1.5, 2.8);
+      gWaves.push({ r: 0.85, life: 1, seed: Math.random() * TAU });
+      if (gWaves.length > 2) gWaves.shift();
     }
-
-    /* 环绕飞行的星 */
-    for (let i = 0; i < orbitStars.length; i++) {
-      const o = orbitStars[i];
-      o.a += o.sp * dt;
-      const yy = o.y + Math.sin(time * 0.8 + o.ph) * 0.022;
-      ribbonP.x = Math.cos(o.a) * TREE_R * o.r;
-      ribbonP.y = yy;
-      ribbonP.z = Math.sin(o.a) * TREE_R * o.r;
-      project(ribbonP);
-      const tw = 0.45 + 0.55 * Math.sin(time * 2.2 + o.ph);
-      const gs = ribbonP.ps * o.size * 9;
-      ctx.globalAlpha = clamp(0.30 + 0.55 * tw, 0, 1) * alpha * ribbonP.near;
-      ctx.drawImage(glow(o.col, 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
+    for (let i = gWaves.length - 1; i >= 0; i--) {
+      const w = gWaves[i];
+      w.r += dt * 0.50;
+      w.life -= dt * 0.20;
+      if (w.life <= 0 || w.r > 3.2) gWaves.splice(i, 1);
     }
+  }
 
+  function drawWaves(alpha) {
+    if (alpha <= 0.01 || !gWaves.length) return;
+    const t = time;
+    const N = 96;
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#ffe9f6';
+    for (let wi = 0; wi < gWaves.length; wi++) {
+      const w = gWaves[wi];
+      const rad = w.r * TREE_R;
+      ctx.globalAlpha = 0.40 * w.life * w.life * alpha;
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const ang = (i / N) * TAU + w.seed;
+        const rr = rad * (1 + rand(-0.010, 0.010));
+        gP.x = Math.cos(ang) * rr;
+        gP.z = Math.sin(ang) * rr;
+        gP.y = waveY(ang, rr, t) + 0.002;
+        project(gP);
+        if (gP.px < -20 || gP.px > W + 20 || gP.py < -20 || gP.py > H + 20) continue;
+        const sz = Math.max(0.8, 0.0040 * gP.ps);
+        ctx.moveTo(gP.px + sz, gP.py);
+        ctx.arc(gP.px, gP.py, sz, 0, TAU);
+      }
+      ctx.fill();
+    }
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -1551,7 +1618,10 @@
     cosP = Math.cos(pitch); sinP = Math.sin(pitch);
 
     const savedK = treeK, savedDist = dist;
-    treeK = k;
+    treeK = 1;
+    swirlP = INTRO.on ? INTRO.growP : 1;
+    swirlFade = INTRO.on ? clamp(INTRO.t / 1.1, 0, 1) : 1;
+    treeReveal = easeOut(swirlP);
     dist = distNow;
 
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1585,8 +1655,12 @@
     drawFlow(dt);
 
     project(baseP);
+    const groundA = INTRO.on ? clamp((INTRO.t - 0.15) / 0.9, 0, 1) : 1;
     drawGround();
-    drawBed(dt);
+    drawGroundField(groundA);
+    drawGroundRings(groundA, false);
+    updateWaves(dt);
+    drawWaves(groundA);
     drawBokeh(dt);
 
     const traceP = INTRO.on ? INTRO.traceP : 1;
@@ -1604,7 +1678,6 @@
       drawBacking();
       drawAura();
       drawOrbits(dt, false);
-      drawStarRing(growK, dt);
       drawBody();
       drawFoliage();
       drawShade();
@@ -1612,6 +1685,7 @@
       if (traceP > 0.002) drawLights(dt, traceP);
       if (traceP > 0.002) drawBaubles(traceP);
       drawOrbits(dt, true);
+      drawGroundRings(groundA, true);
       if (tipP > 0.002) drawStar(dt);
     }
 
@@ -1815,6 +1889,7 @@
     buildBackground();
     buildFlow();
     buildPoolDust();
+    buildGround();
     buildSnow();
   }
 
@@ -1836,7 +1911,7 @@
   window.setTimeout(function () { if (INTRO.on) finishIntro(true); }, 26000);
 
   buildTree();
-  buildStarRing();
+  buildGround();
   buildOrbits();
   resize();
   requestAnimationFrame(frame);
