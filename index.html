@@ -1373,7 +1373,7 @@
     gWaves.length = 0;
 
     /* 1) 散落雪点：半径按幂分布，靠近树更密 */
-    const N = Math.round(clamp((W * H) / 175, 1200, 6500));
+    const N = Math.round(clamp((W * H) / 126, 1500, 8400));
     for (let i = 0; i < N; i++) {
       const ang = Math.random() * TAU;
       const u = Math.pow(Math.random(), 0.58);
@@ -1395,7 +1395,7 @@
     const RINGS = 8;
     for (let k = 0; k < RINGS; k++) {
       const rr = 0.74 + k * 0.170;
-      const n = Math.round(200 + k * 18);
+      const n = Math.round(244 + k * 21);
       const grp = k < 3 ? 2 : (k < 6 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const ang = (i / n) * TAU + k * 0.43 + rand(-0.006, 0.006);
@@ -1436,8 +1436,8 @@
         project(gP);
         if (gP.px < -24 || gP.px > W + 24 || gP.py < -24 || gP.py > H + 24) continue;
         const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
-        ctx.moveTo(gP.px + sz, gP.py);
-        ctx.arc(gP.px, gP.py, sz, 0, TAU);
+        if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
+        else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
       }
       ctx.fill();
     }
@@ -1468,8 +1468,8 @@
         const isFront = gP.pd < dist;
         if (isFront !== front) continue;
         const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
-        ctx.moveTo(gP.px + sz, gP.py);
-        ctx.arc(gP.px, gP.py, sz, 0, TAU);
+        if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
+        else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
       }
       ctx.fill();
     }
@@ -1514,8 +1514,8 @@
         project(gP);
         if (gP.px < -20 || gP.px > W + 20 || gP.py < -20 || gP.py > H + 20) continue;
         const sz = Math.max(0.8, 0.0040 * gP.ps);
-        ctx.moveTo(gP.px + sz, gP.py);
-        ctx.arc(gP.px, gP.py, sz, 0, TAU);
+        if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
+        else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
       }
       ctx.fill();
     }
