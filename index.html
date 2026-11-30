@@ -1365,7 +1365,7 @@
   const gWaves = [];             // 由内向外扩散的行波
   const gP = { x: 0, y: 0, z: 0, px: 0, py: 0, ps: 1, pd: 1, near: 1 };
   const FIELD_A = [0.26, 0.48, 0.78];   /* 雪点三组亮度 */
-  const RING_A = [0.60, 0.82, 0.98];    /* 环三组亮度 */
+  const RING_A = [0.86, 0.95, 1.00];    /* 环三组亮度 */
   let waveTimer = 0;
 
   function buildGround() {
@@ -1373,34 +1373,38 @@
     gWaves.length = 0;
 
     /* 1) 散落雪点：半径按幂分布，靠近树更密 */
-    const N = Math.round(clamp((W * H) / 580, 700, 2400));
+    const N = Math.round(clamp((W * H) / 175, 1200, 6500));
     for (let i = 0; i < N; i++) {
       const ang = Math.random() * TAU;
       const u = Math.pow(Math.random(), 0.58);
-      const r = (0.30 + u * 2.10) * TREE_R;
-      const grp = Math.random() < 0.42 ? 0 : (Math.random() < 0.62 ? 1 : 2);
+      const r = (0.26 + u * 2.15) * TREE_R;
+      /* 外圈整体压暗，让雪原边缘自然淡出而不是切一刀 */
+      const far = u > 0.70;
+      const grp = far
+        ? (Math.random() < 0.82 ? 0 : 1)
+        : (Math.random() < 0.34 ? 0 : (Math.random() < 0.58 ? 1 : 2));
       gDots[grp].push({
         x: Math.cos(ang) * r,
         z: Math.sin(ang) * r,
         ang: ang, r: r,
-        sz: rand(0.0044, 0.0110) * (1 - u * 0.28)
+        sz: rand(0.0032, 0.0075) * (1 - u * 0.28)
       });
     }
 
     /* 2) 同心环：8 圈 */
     const RINGS = 8;
     for (let k = 0; k < RINGS; k++) {
-      const rr = 0.74 + k * 0.158;
-      const n = Math.round(104 + k * 14);
+      const rr = 0.74 + k * 0.170;
+      const n = Math.round(200 + k * 18);
       const grp = k < 3 ? 2 : (k < 6 ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const ang = (i / n) * TAU + k * 0.43 + rand(-0.006, 0.006);
-        const rad = rr * TREE_R * (1 + rand(-0.034, 0.034));
+        const rad = rr * TREE_R * (1 + rand(-0.030, 0.030));
         gRings[grp].push({
           x: Math.cos(ang) * rad,
           z: Math.sin(ang) * rad,
           ang: ang, r: rad, k: k,
-          sz: rand(0.0072, 0.0150)
+          sz: rand(0.0052, 0.0120)
         });
       }
     }
@@ -1408,8 +1412,8 @@
 
   /* 地面波场：沿角度的行波 + 由内向外的涟漪 */
   function waveY(ang, r, t) {
-    return Math.sin(ang * 3.0 + t * 1.05 - r * 1.7) * 0.032
-         + Math.sin(r * 3.1 - t * 1.9) * 0.017;
+    return Math.sin(ang * 3.0 + t * 1.05 - r * 1.7) * 0.013
+         + Math.sin(r * 3.1 - t * 1.9) * 0.008;
   }
 
   function drawGroundField(alpha) {
@@ -1456,7 +1460,7 @@
       ctx.beginPath();
       for (let i = 0; i < arr.length; i++) {
         const d = arr[i];
-        const pulse = 1 + 0.020 * Math.sin(t * 0.72 - d.k * 0.62);
+        const pulse = 1 + 0.026 * Math.sin(t * 0.72 - d.k * 0.62);
         gP.x = d.x * pulse; gP.z = d.z * pulse;
         gP.y = waveY(d.ang, d.r * pulse, t);
         project(gP);
