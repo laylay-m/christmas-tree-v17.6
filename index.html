@@ -1233,6 +1233,66 @@
   let dustTimer = 0;
   let starVis = 1;
 
+  /* ---- 五角星：预渲染成柔边精灵，尖角不再硬切 ---- */
+  let starSprite = null;
+
+  function buildStarSprite() {
+    const S = 256;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    const cx = S / 2, cy = S / 2;
+
+    const starPath = (gg, rad) => {
+      gg.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? rad : rad * 0.361;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+        i === 0 ? gg.moveTo(px, py) : gg.lineTo(px, py);
+      }
+      gg.closePath();
+    };
+
+    /* 1. 外层：大模糊，把五个尖角彻底化开成光 */
+    g.save();
+    try { g.filter = 'blur(12px)'; } catch (e) {}
+    const g1 = g.createRadialGradient(cx, cy, 0, cx, cy, 124);
+    g1.addColorStop(0, 'rgba(255,238,190,0.52)');
+    g1.addColorStop(0.52, 'rgba(255,204,138,0.26)');
+    g1.addColorStop(1, 'rgba(255,168,108,0.04)');
+    g.fillStyle = g1;
+    starPath(g, 116);
+    g.fill();
+    g.restore();
+
+    /* 2. 中层：还看得出是五角，但边缘已经虚了 */
+    g.save();
+    try { g.filter = 'blur(5px)'; } catch (e) {}
+    const g2 = g.createRadialGradient(cx, cy - 6, 0, cx, cy, 112);
+    g2.addColorStop(0, 'rgba(255,255,250,0.90)');
+    g2.addColorStop(0.50, 'rgba(255,246,216,0.68)');
+    g2.addColorStop(1, 'rgba(250,198,136,0.24)');
+    g.fillStyle = g2;
+    starPath(g, 112);
+    g.fill();
+    g.restore();
+
+    /* 3. 核心：小一圈、很亮 */
+    g.save();
+    try { g.filter = 'blur(2px)'; } catch (e) {}
+    const g3 = g.createRadialGradient(cx, cy - 9, 0, cx, cy, 52);
+    g3.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g3.addColorStop(0.58, 'rgba(255,251,238,0.55)');
+    g3.addColorStop(1, 'rgba(255,232,196,0)');
+    g.fillStyle = g3;
+    starPath(g, 58);
+    g.fill();
+    g.restore();
+
+    starSprite = c;
+  }
+
   function drawStar(dt) {
     project(starP);
     const vis = starVis;
@@ -1286,27 +1346,15 @@
     ctx.fillRect(-thin * 0.22, -dRay, thin * 0.44, dRay * 2);
     ctx.restore();
 
-    /* 五角星本体 */
+    /* 五角星本体：预渲染的柔边精灵 */
+    if (!starSprite) buildStarSprite();
     const scl = 0.96 + 0.06 * tw + 0.05 * flash;
+    const K = R * 3.62 * scl;
+    ctx.globalAlpha = clamp(0.62 + 0.26 * tw + 0.08 * flash, 0, 1) * vis;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.sin(time * 0.3) * 0.045);
-    ctx.scale(scl, scl);
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const rr = i % 2 === 0 ? R * 1.55 : R * 0.56;
-      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
-      const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
-      i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 1.55);
-    sg.addColorStop(0, 'rgba(255,255,252,1)');
-    sg.addColorStop(0.42, 'rgba(255,242,214,' + (0.94 + 0.06 * tw).toFixed(3) + ')');
-    sg.addColorStop(1, 'rgba(246,182,132,0.85)');
-    ctx.fillStyle = sg;
-    ctx.globalAlpha = clamp(0.76 + 0.20 * tw + 0.06 * flash, 0, 1) * vis;
-    ctx.fill();
+    ctx.drawImage(starSprite, -K * 0.5, -K * 0.5, K, K);
     ctx.restore();
 
     /* 星尘：从星上飘出去的小火星 */
