@@ -123,10 +123,60 @@
   body.reveal .brand{opacity:1;transform:none}
   body.reveal .tools{opacity:1;transform:none}
 
+  /* ---------- 手写体标语 ---------- */
+  .greet{
+    position:absolute;
+    left:clamp(22px,4.6vw,74px);
+    top:16.5%;
+    pointer-events:none;
+    opacity:0;transform:translateY(10px);
+    transition:opacity 1.3s ease .2s,transform 1.3s cubic-bezier(.2,0,.2,1) .2s;
+  }
+  body.reveal .greet{opacity:1;transform:none}
+
+  .greet .script{
+    margin:0;font-weight:400;
+    font-family:"Snell Roundhand","Apple Chancery","Segoe Script","Gabriola","Brush Script MT",cursive;
+    font-size:clamp(32px,4.05vw,70px);
+    line-height:1.08;letter-spacing:.015em;white-space:nowrap;
+    background:linear-gradient(164deg,#fffdfd 0%,#ffe9f3 24%,#ffc2dc 54%,#f3a6c9 80%,#e7c39c 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 3px 16px rgba(255,150,200,.38)) drop-shadow(0 0 46px rgba(206,150,255,.22));
+    clip-path:inset(0 100% 0 0);
+    transition:clip-path 2s cubic-bezier(.32,0,.16,1) .45s;
+  }
+  body.reveal .greet .script{clip-path:inset(0 0 0 0)}
+
+  .greet .rule{
+    margin-top:17px;height:1px;width:0;
+    background:linear-gradient(90deg,rgba(255,216,238,.9) 0%,rgba(255,206,236,.55) 45%,rgba(220,190,255,0) 100%);
+    transition:width 1.5s cubic-bezier(.3,0,.2,1) 1.15s;
+  }
+  body.reveal .greet .rule{width:min(300px,54%)}
+
+  .greet .year{
+    margin-top:11px;font-size:9.5px;letter-spacing:.44em;text-transform:uppercase;
+    color:rgba(255,226,240,.40);
+    opacity:0;transition:opacity 1.1s ease 1.6s;
+  }
+  body.reveal .greet .year{opacity:1}
+
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}
 
   @media (max-width:900px){
     .code{display:none}
+  }
+  @media (max-width:760px){
+    .greet{
+      left:0;right:0;top:auto;
+      bottom:calc(3.2vh + env(safe-area-inset-bottom));
+      text-align:center;transform:translateY(8px);
+    }
+    body.reveal .greet{transform:none}
+    .greet .script{font-size:clamp(26px,7.4vw,38px)}
+    .greet .rule{margin:12px auto 0}
+    body.reveal .greet .rule{width:42%}
+    .greet .year{font-size:9px;letter-spacing:.38em;margin-top:9px}
   }
   @media (max-width:540px){
     .brand span:last-child{display:none}
@@ -144,6 +194,12 @@
 
 <div class="hud">
   <div class="brand"><span class="dot"></span><span>Christmas&nbsp;Tree&nbsp;·&nbsp;v17.6</span></div>
+
+  <div class="greet">
+    <h1 class="script">Merry&nbsp;Christmas</h1>
+    <div class="rule"></div>
+    <div class="year">2026</div>
+  </div>
 
   <div class="tools">
     <button class="btn" id="btnSnow" aria-pressed="true" type="button">
