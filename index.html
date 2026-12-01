@@ -4,6 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#05080f" />
+<!-- 网易云外链会 302 到 http 的 mp3，这条策略让浏览器自动改走 https -->
+<meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests" />
 <title>Christmas Tree v17.6</title>
 <meta name="description" content="一棵用代码长出来的圣诞树：分层枝形、方向光、积雪与灯光倒影，纯 Canvas 2D，零依赖。" />
 <meta property="og:title" content="Christmas Tree v17.6" />
@@ -147,6 +149,32 @@
   }
   body.reveal .greet .script{clip-path:inset(0 0 0 0)}
 
+  /* ---------- 正在播放 ---------- */
+  .now{
+    position:absolute;right:clamp(16px,3vw,34px);
+    top:calc(clamp(14px,2.6vw,30px) + 44px);
+    display:flex;align-items:center;gap:8px;
+    max-width:min(74vw,392px);
+    padding:6px 13px;border-radius:999px;
+    border:1px solid rgba(200,220,255,.10);
+    background:rgba(10,17,29,.42);
+    backdrop-filter:blur(10px) saturate(1.15);-webkit-backdrop-filter:blur(10px) saturate(1.15);
+    font-size:10.5px;letter-spacing:.1em;
+    color:rgba(255,226,240,.55);
+    white-space:nowrap;overflow:hidden;
+    pointer-events:none;
+    opacity:0;transform:translateY(-5px);
+    transition:opacity .5s ease,transform .5s ease;
+  }
+  .now.on{opacity:1;transform:none}
+  .now i{
+    width:4px;height:4px;border-radius:50%;flex:none;
+    background:var(--rose);
+    box-shadow:0 0 9px 1px rgba(249,199,217,.85);
+    animation:pulse 1.9s ease-in-out infinite;
+  }
+  .now .t{overflow:hidden;text-overflow:ellipsis}
+
   @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.78)}}
 
   @media (max-width:900px){
@@ -181,6 +209,8 @@
   <div class="greet">
     <h1 class="script">Merry&nbsp;Christmas</h1>
   </div>
+
+  <div class="now" id="now"><i></i><span class="t"></span></div>
 
   <div class="tools">
     <button class="btn" id="btnSnow" aria-pressed="true" type="button">
@@ -2109,21 +2139,124 @@
     }, 600);
   }
 
+  /* ------------------------- 网易云音乐 -------------------------
+     换歌：把 id 换成任意歌曲的 id —— 在 music.163.com 打开那首歌，
+     地址栏里 /song?id=xxxxxx 的 xxxxxx 就是。歌名与歌手只用于提示。
+     外链取不到时（版权 / 网络 / 海外 IP）会自动退回内置的铃儿响叮当。 */
+  const NETEASE = {
+    id: '2065599',
+    name: 'Jingle Bells',
+    artist: 'Ulli Bögershausen',
+    volume: 0.55
+  };
+
+  const nowEl = document.getElementById('now');
+  const nowText = nowEl ? nowEl.querySelector('.t') : null;
+
+  let ne = null;            // 真实播放的 <audio>
+  let neBlocked = false;    // 外链失败过，本次会话不再尝试
+  let nePlaying = false;
+  let neFade = null;
+  let neHide = null;
+
+  function neSrc() {
+    return 'https://music.163.com/song/media/outer/url?id=' + NETEASE.id + '.mp3';
+  }
+
+  function showNow(text) {
+    if (!nowEl) return;
+    if (nowText) nowText.textContent = text;
+    nowEl.classList.add('on');
+    if (neHide) clearTimeout(neHide);
+    neHide = window.setTimeout(() => nowEl.classList.remove('on'), 6500);
+  }
+
+  function hideNow() {
+    if (nowEl) nowEl.classList.remove('on');
+    if (neHide) { clearTimeout(neHide); neHide = null; }
+  }
+
+  function neFadeTo(target, ms) {
+    if (!ne) return;
+    if (neFade) { clearInterval(neFade); neFade = null; }
+    const from = ne.volume;
+    const t0 = performance.now();
+    neFade = setInterval(() => {
+      const k = Math.min(1, (performance.now() - t0) / ms);
+      const v = from + (target - from) * k;
+      try { ne.volume = Math.max(0, Math.min(1, v)); } catch (e) {}
+      if (k >= 1) { clearInterval(neFade); neFade = null; }
+    }, 45);
+  }
+
+  /* 外链不可用：安静地退回内置铃音，不让按钮变成哑巴 */
+  function neFallback(reason) {
+    if (neBlocked) return;
+    neBlocked = true;
+    nePlaying = false;
+    if (ne) { try { ne.pause(); } catch (e) {} ne = null; }
+    if (!musicOn) return;
+    showNow('♪ 网易云暂不可用，改用内置铃音');
+    startMusic();
+  }
+
+  function playNetEase() {
+    if (neBlocked) { startMusic(); return; }
+
+    if (!ne) {
+      ne = new Audio();
+      ne.loop = true;
+      ne.preload = 'auto';
+      ne.volume = 0;
+      ne.addEventListener('error', () => { if (musicOn && nePlaying !== 'ok') neFallback('error'); });
+      ne.addEventListener('playing', () => {
+        nePlaying = 'ok';
+        neFadeTo(NETEASE.volume, 1500);
+      });
+    }
+
+    /* 外链是带时效的 302，每次点播都重新取一次 */
+    ne.src = neSrc();
+    nePlaying = 'loading';
+
+    const p = ne.play();
+    if (p && p.catch) {
+      p.catch(() => { if (musicOn) neFallback('reject'); });
+    }
+
+    /* 万一 playing 事件没来（被静音标签页等），也给个兜底淡入 */
+    window.setTimeout(() => {
+      if (musicOn && ne && !ne.paused && ne.volume < 0.01) neFadeTo(NETEASE.volume, 1200);
+    }, 2600);
+
+    showNow('♪ ' + NETEASE.name + ' · ' + NETEASE.artist + ' · 网易云音乐');
+  }
+
+  function stopNetEase() {
+    hideNow();
+    if (!ne) return;
+    neFadeTo(0, 380);
+    window.setTimeout(() => {
+      if (!musicOn && ne) { try { ne.pause(); } catch (e) {} }
+    }, 430);
+  }
+
+  function stopSynth() {
+    if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+    if (master && audioCtx) {
+      master.gain.cancelScheduledValues(audioCtx.currentTime);
+      master.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+    }
+    window.setTimeout(() => {
+      if (!musicOn && audioCtx) { audioCtx.close(); audioCtx = null; master = null; }
+    }, 420);
+  }
+
   btnMusic.addEventListener('click', () => {
     musicOn = !musicOn;
     btnMusic.setAttribute('aria-pressed', String(musicOn));
-    if (musicOn) {
-      startMusic();
-    } else {
-      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
-      if (master && audioCtx) {
-        master.gain.cancelScheduledValues(audioCtx.currentTime);
-        master.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
-      }
-      window.setTimeout(() => {
-        if (!musicOn && audioCtx) { audioCtx.close(); audioCtx = null; master = null; }
-      }, 420);
-    }
+    if (musicOn) playNetEase();
+    else { stopNetEase(); stopSynth(); }
   });
 
   /* ------------------------- 尺寸 ------------------------- */
