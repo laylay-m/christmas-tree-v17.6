@@ -7,9 +7,10 @@
 | 时间 | 画面 | 左侧伪代码 |
 | --- | --- | --- |
 | 0.0s | 雪原先亮：同心波纹环由内向外铺开 | `// [Christmas Eve]` |
-| 0.6s | 粒子成一团星云，绕树螺旋收拢、自上而下落位 | `const tree = new Tree()` / `await tree.fromDust(dust)` |
-| 4.0s | 一条光带绕着树干盘旋而上，逐段点亮 | `await tree.trace(ribbon)` |
-| 7.0s | 顶端亮起，进入常驻场景 | `tree.tip_up()` |
+| 0.6s | 树**自下而上一层一层浮现**：树干先长、枝梢后长，波前是一道柔光横线 | `const tree = new Tree()` / `await tree.fromDust(dust)` |
+| 同步 | 灯带与挂饰跟着波前点亮，长到哪层亮到哪层 | `await tree.trace(ribbon)` |
+| 3.7s | 顶端亮起 | `tree.tip_up()` |
+| 5.0s | 进入常驻场景，手写体标语开始书写 | `await write("Merry Christmas")` |
 
 任意时刻**轻点屏幕**可跳到结尾；`prefers-reduced-motion` 下自动跳过整段开场。
 

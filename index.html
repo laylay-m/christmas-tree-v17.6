@@ -257,7 +257,7 @@
   let yaw = 0.62, yawV = 0, pitch = -0.155, dist = 4.0, distTarget = 3.92;
   let camAnim = 0;                       // 0→1 开机推镜
   let autoSpin = true, lastInteract = 0, treeK = 1;
-  let swirlP = 0, swirlFade = 0, treeReveal = 0;
+  let swirlP = 0, swirlFade = 0, treeReveal = 0, orbitFade = 1;
   let time = 0, lastT = 0, snowOn = true;
 
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -306,7 +306,14 @@
       x, y, z, size, color, alpha,
       rgb: color.indexOf('rgba(') === 0 ? color.slice(5, -1) : color,
       px: 0, py: 0, ps: 1, pd: 1, near: 1, ph: Math.random() * TAU,
-      t0: clamp(y / TREE_H, 0, 1),        /* 汇聚顺序：先下后上 */
+      /* 出场顺序：中间（树干）先长、外沿（枝梢）后长，整片切口因此是个锥形，
+         像树真的往上抽，而不是水位线往上涨 */
+      t0: (function () {
+        const hn = clamp(y / TREE_H, 0, 1);
+        const rmax = TREE_R * Math.pow(1 - hn, 0.88);
+        const rn = rmax > 0.02 ? Math.min(1, Math.hypot(x, z) / rmax) : 0;
+        return clamp(0.72 * hn + 0.28 * rn + rand(-0.04, 0.04), 0, 1);
+      })(),
       sw: Math.random() * TAU             /* 各自从哪个角度旋进来 */
     };
   }
@@ -542,18 +549,18 @@
   function project(p) {
     let x = p.x, y = p.y, z = p.z;
 
-    /* 开场：粒子绕树螺旋收拢，越靠上越晚落位 */
-    if (p.t0 !== undefined && swirlP < 0.999) {
-      const kk = clamp((swirlP - p.t0 * 0.56) / 0.44, 0, 1);
-      const b = 1 - easeOut(kk);
-      if (b > 0.0004) {
-        const ang = p.sw + b * 2.3;
-        const rr = 1 + b * 1.32;
-        const cs = Math.cos(ang), sn = Math.sin(ang);
-        const nx = (x * cs - z * sn) * rr;
-        const nz = (x * sn + z * cs) * rr;
-        x = nx; z = nz;
-        y = y + b * 0.80 + b * b * 0.60;     /* 从高空落下来 */
+    /* 开场：自下而上一层层浮现。t0 = 高度归一化，波前扫过时该粒子才亮起 */
+    if (p.t0 !== undefined) {
+      if (swirlP < 0.999) {
+        const kk = clamp((swirlP - p.t0 * 0.80) / 0.16, 0, 1);
+        const e = easeOut(kk);
+        const b = 1 - e;
+        const sc = 0.84 + 0.16 * e;        /* 由小涨到原尺寸 */
+        x *= sc; z *= sc;
+        y = y - b * 0.085;                 /* 从略低处升上来 */
+        p.vis = kk;
+      } else {
+        p.vis = 1;
       }
     }
 
@@ -1006,10 +1013,50 @@
     const halfW = TREE_R * baseP.ps * 1.02 * treeK;
     const hh = botY - topY;
     if (hh <= 4) return;
-    const bodyA = clamp((treeReveal - 0.28) / 0.62, 0, 1);
-    if (bodyA <= 0.01) return;
-    ctx.globalAlpha = 0.92 * bodyA;
-    ctx.drawImage(coneSprite, baseP.px - halfW, topY, halfW * 2, hh);
+    /* 按生长进度只露出下面一截，锥体就跟着一层层长上去 */
+    const f = clamp((swirlP - 0.20) / 0.78, 0, 1);
+    if (f <= 0.01) return;
+    const sh = coneSprite.height * f;
+    const dh = hh * f;
+    const solid = INTRO.on ? clamp((swirlP - 0.42) / 0.42, 0, 1) : 1;
+    if (solid <= 0.01) return;
+    ctx.globalAlpha = 0.92 * solid;
+    ctx.drawImage(coneSprite,
+      0, coneSprite.height - sh, coneSprite.width, sh,
+      baseP.px - halfW, botY - dh, halfW * 2, dh);
+    ctx.globalAlpha = 1;
+  }
+
+  /* 生长波前：一道横向的柔光带，跟着一层层往上走 */
+  function drawGrowFront() {
+    if (!INTRO.on || swirlP <= 0.02 || swirlP >= 0.99) return;
+    const f = clamp((swirlP - 0.02) / 0.92, 0, 1);
+    if (f >= 0.985) return;
+
+    const yw = f * TREE_H;
+    ribbonP.x = 0; ribbonP.y = yw; ribbonP.z = 0;
+    project(ribbonP);
+    const rr = TREE_R * Math.pow(1 - clamp(yw / TREE_H, 0, 1), 0.88);
+    const hw = rr * ribbonP.ps * 1.18;
+    if (hw < 6) return;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(ribbonP.px - hw, 0, ribbonP.px + hw, 0);
+    g.addColorStop(0, 'rgba(255,222,240,0)');
+    g.addColorStop(0.20, 'rgba(255,232,246,0.22)');
+    g.addColorStop(0.50, 'rgba(255,250,254,0.55)');
+    g.addColorStop(0.80, 'rgba(255,232,246,0.22)');
+    g.addColorStop(1, 'rgba(255,222,240,0)');
+    ctx.fillStyle = g;
+    /* 芯线 + 上下两层更淡的，堆出柔边 */
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(ribbonP.px - hw, ribbonP.py - 1.2, hw * 2, 2.4);
+    ctx.globalAlpha = 0.26;
+    ctx.fillRect(ribbonP.px - hw * 0.97, ribbonP.py - 4.5, hw * 1.94, 9);
+    ctx.globalAlpha = 0.11;
+    ctx.fillRect(ribbonP.px - hw * 0.92, ribbonP.py - 9.5, hw * 1.84, 19);
+    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
@@ -1026,10 +1073,12 @@
     sorted.sort((a, b) => b.pd - a.pd);
 
     for (const p of sorted) {
-      const r = p.size * p.ps;
+      const v = p.vis === undefined ? 1 : p.vis;
+      if (v < 0.02) continue;
+      const r = p.size * p.ps * (0.72 + 0.28 * v);
       if (r < 0.25) continue;
       const gs = r * 3.5;
-      ctx.globalAlpha = p.alpha * p.near * 0.70 * swirlFade;
+      ctx.globalAlpha = p.alpha * p.near * 0.70 * swirlFade * v;
       ctx.drawImage(glow(p.rgb, 32), p.px - gs * 0.5, p.py - gs * 0.5, gs, gs);
     }
     ctx.globalAlpha = 1;
@@ -1134,9 +1183,11 @@
     for (const p of dust) {
       project(p);
       if (p.px < -30 || p.px > W + 30) continue;
+      const v = p.vis === undefined ? 1 : p.vis;
+      if (v < 0.02) continue;
       const r = p.size * p.ps;
       const gs = r * 5.5;
-      ctx.globalAlpha = p.alpha * p.near * swirlFade;
+      ctx.globalAlpha = p.alpha * p.near * swirlFade * v;
       ctx.drawImage(glow(p.rgb, 32), p.px - gs * 0.5, p.py - gs * 0.5, gs, gs);
     }
     ctx.restore();
@@ -1442,7 +1493,7 @@
      ===================================================================== */
   const INTRO = {
     on: true, t: 0,
-    rise: 0.55, trace: 4.0, tip: 7.0, write: 7.9,
+    rise: 0.55, trace: 0.55, tip: 3.65, write: 5.0,
     poolP: 0, growP: 0, traceP: 0, tipP: 0
   };
 
@@ -1529,7 +1580,7 @@
         }
         ctx.lineTo(pts[(i + 1) * 3], pts[(i + 1) * 3 + 1]);
       }
-      ctx.strokeStyle = 'rgba(' + b.rgb + ',0.050)';
+      ctx.strokeStyle = 'rgba(' + b.rgb + ',' + (0.050 * orbitFade).toFixed(3) + ')';
       ctx.lineWidth = 2.6;
       ctx.stroke();
     }
@@ -1556,7 +1607,7 @@
       const tw = 0.45 + 0.55 * Math.sin(time * 1.3 + o.ph);
       const gs = ribbonP.ps * o.size * 7.5;
       if (gs < 1) continue;
-      ctx.globalAlpha = clamp(0.15 + 0.34 * tw, 0, 1) * ribbonP.near;
+      ctx.globalAlpha = clamp(0.15 + 0.34 * tw, 0, 1) * ribbonP.near * orbitFade;
       ctx.drawImage(glow(o.col, 32), ribbonP.px - gs * 0.5, ribbonP.py - gs * 0.5, gs, gs);
     }
     ctx.restore();
@@ -1619,7 +1670,9 @@
   /* 地面波场：位移只随角度变化、与半径无关 —— 各圈同步起伏，永远不会互相穿过；
      半径方向的那点变化交给环的 pulse（整体一张一缩），所以振幅可以给得很大 */
   function waveY(ang, r, t) {
-    const near = r < 0.62 ? 0.35 : 1;          /* 树脚下收敛一点，别把底座掀起来 */
+    /* 树脚下收敛一点，但要用 smoothstep 过渡：硬切会在眼前留一道 V 形缺口 */
+    const tt = clamp(r / 1.05, 0, 1);
+    const near = 0.30 + 0.70 * (tt * tt * (3 - 2 * tt));
     return (Math.sin(ang * 3.0 + t * 1.05) * 0.052
           + Math.sin(ang * 5.0 - t * 1.65) * 0.022) * near;
   }
@@ -1785,7 +1838,8 @@
     const t = INTRO.t;
     INTRO.poolP = clamp(t / 0.55, 0, 1);
     INTRO.growP = clamp((t - INTRO.rise) / 3.0, 0, 1);
-    INTRO.traceP = clamp((t - INTRO.trace) / 2.9, 0, 1);
+    /* 灯带跟着生长进度走：长到哪一层就亮到哪一层，只比波前慢一点点 */
+    INTRO.traceP = clamp((INTRO.growP - 0.05) / 0.80, 0, 1);
     INTRO.tipP = clamp((t - INTRO.tip) / 0.65, 0, 1);
 
     for (let i = 0; i < codeLines.length; i++) {
@@ -1834,6 +1888,7 @@
     swirlP = INTRO.on ? INTRO.growP : 1;
     swirlFade = INTRO.on ? clamp(INTRO.t / 1.1, 0, 1) : 1;
     treeReveal = easeOut(swirlP);
+    orbitFade = INTRO.on ? clamp((swirlP - 0.42) / 0.45, 0, 1) : 1;
     dist = distNow;
 
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1891,6 +1946,7 @@
       drawAura();
       drawOrbits(dt, false);
       drawBody();
+      drawGrowFront();
       drawFoliage();
       drawShade();
       drawDust();
