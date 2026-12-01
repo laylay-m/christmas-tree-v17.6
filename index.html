@@ -1564,124 +1564,124 @@
   }
 
   /* ---- 地面：雪原星点 + 同心波纹环 ----
-     性能要点：所有点按亮度分组，每组攒成一条路径一次 fill，
-     否则上千次 fillRect 会把软件光栅拖死。 */
-  const gDots = [[], [], []];    // 三组亮度，分开批量填充
-  const gRings = [[], [], []];
-  const gWaves = [];             // 由内向外扩散的行波
+     一次性烘焙成两张离屏图（树后 / 树前），逐帧只做「按列上下偏移」。
+     这样密度可以给到两万多个点，而每帧只有一百来次 drawImage。 */
+  const FIELD_A = [0.20, 0.40, 0.66];   /* 雪点三组亮度 */
+  const RING_A = [0.96, 1.00, 1.00];    /* 环三组亮度 */
   const gP = { x: 0, y: 0, z: 0, px: 0, py: 0, ps: 1, pd: 1, near: 1 };
-  const FIELD_A = [0.26, 0.48, 0.78];   /* 雪点三组亮度 */
-  const RING_A = [0.86, 0.95, 1.00];    /* 环三组亮度 */
+  const gWaves = [];
   let waveTimer = 0;
+  let gBack = null, gFront = null, gBake = null;
+  const STRIPS = 60;   /* 列数越多台阶越小，但每列都是一次全高 drawImage，96 列会翻倍耗时 */
 
   function buildGround() {
-    for (let i = 0; i < 3; i++) { gDots[i].length = 0; gRings[i].length = 0; }
     gWaves.length = 0;
+    bakeGround();
+  }
 
-    /* 1) 散落雪点：半径按幂分布，靠近树更密 */
-    const N = Math.round(clamp((W * H) / 126, 1500, 8400));
-    for (let i = 0; i < N; i++) {
-      const ang = Math.random() * TAU;
-      const u = Math.pow(Math.random(), 0.58);
-      const r = (0.26 + u * 2.15) * TREE_R;
-      /* 外圈整体压暗，让雪原边缘自然淡出而不是切一刀 */
-      const far = u > 0.70;
-      const grp = far
-        ? (Math.random() < 0.82 ? 0 : 1)
-        : (Math.random() < 0.34 ? 0 : (Math.random() < 0.58 ? 1 : 2));
-      gDots[grp].push({
-        x: Math.cos(ang) * r,
-        z: Math.sin(ang) * r,
-        ang: ang, r: r,
-        sz: rand(0.0032, 0.0075) * (1 - u * 0.28)
-      });
+  /* 地面起伏只看屏幕横坐标 —— 雪原与环永远同步，不会互相穿过；
+     靠近树脚的地方收敛到一成，免得把底座掀起来 */
+  function waveAt(x, t) {
+    const u = x / Math.max(1, W);
+    const pin = clamp(Math.abs(x - baseP.px) / (W * 0.17), 0.12, 1);
+    return (Math.sin(u * TAU * 1.55 + t * 1.05) * (H * 0.030)
+          + Math.sin(u * TAU * 2.65 - t * 1.65) * (H * 0.0125)) * pin;
+  }
+
+  function bakeGround() {
+    const bdpr = Math.min(DPR, 1.5);
+    const IW = Math.max(1, Math.round(W * bdpr));
+    const IH = Math.max(1, Math.round(H * bdpr));
+
+    gBack = document.createElement('canvas');
+    gFront = document.createElement('canvas');
+    gBack.width = gFront.width = IW;
+    gBack.height = gFront.height = IH;
+    const gb = gBack.getContext('2d');
+    const gf = gFront.getContext('2d');
+    gb.setTransform(bdpr, 0, 0, bdpr, 0, 0);
+    gf.setTransform(bdpr, 0, 0, bdpr, 0, 0);
+
+    project(baseP);
+
+    const stamp = (g, x, y, sz, round) => {
+      if (round) { g.moveTo(x + sz, y); g.arc(x, y, sz, 0, TAU); }
+      else g.rect(x - sz, y - sz, sz * 2, sz * 2);
+    };
+
+    /* 1) 雪原：三千到两万六千颗，按三档亮度批量填充 */
+    const N = Math.round(clamp((W * H) / 40, 3200, 26000));
+    const split = [0.34, 0.36, 0.30];
+    for (let grp = 0; grp < 3; grp++) {
+      gb.globalAlpha = FIELD_A[grp];
+      gb.fillStyle = '#fff3fb';
+      gb.beginPath();
+      const cnt = Math.round(N * split[grp]);
+      for (let i = 0; i < cnt; i++) {
+        const ang = Math.random() * TAU;
+        const u = Math.pow(Math.random(), 0.58);
+        if (u > 0.70 && grp === 2) continue;      /* 外缘压暗，自然淡出 */
+        const r = (0.26 + u * 2.15) * TREE_R;
+        gP.x = Math.cos(ang) * r;
+        gP.y = 0;
+        gP.z = Math.sin(ang) * r;
+        project(gP);
+        if (gP.px < -20 || gP.px > W + 20 || gP.py < -20 || gP.py > H + 20) continue;
+        const sz = Math.max(0.55, rand(0.0032, 0.0075) * (1 - u * 0.28) * gP.ps * 0.5);
+        stamp(gb, gP.px, gP.py, sz, sz >= 1.6);
+      }
+      gb.fill();
     }
 
-    /* 2) 同心环：8 圈 */
+    /* 2) 同心环：按远近分成两张图，靠观众那半圈要压过树干 */
     const RINGS = 8;
     for (let k = 0; k < RINGS; k++) {
       const rr = 0.74 + k * 0.170;
       const n = Math.round(244 + k * 21);
       const grp = k < 3 ? 2 : (k < 6 ? 1 : 0);
-      for (let i = 0; i < n; i++) {
-        const ang = (i / n) * TAU + k * 0.43 + rand(-0.006, 0.006);
-        const rad = rr * TREE_R * (1 + rand(-0.030, 0.030));
-        gRings[grp].push({
-          x: Math.cos(ang) * rad,
-          z: Math.sin(ang) * rad,
-          ang: ang, r: rad, k: k,
-          sz: rand(0.0052, 0.0120)
-        });
+      for (let side = 0; side < 2; side++) {
+        const g = side ? gf : gb;
+        g.globalAlpha = RING_A[grp];
+        g.fillStyle = '#ffe6f3';
+        g.beginPath();
+        for (let i = 0; i < n; i++) {
+          const ang = (i / n) * TAU + k * 0.43 + rand(-0.006, 0.006);
+          const rad = rr * TREE_R * (1 + rand(-0.030, 0.030));
+          gP.x = Math.cos(ang) * rad;
+          gP.y = 0;
+          gP.z = Math.sin(ang) * rad;
+          project(gP);
+          if ((gP.pd < dist ? 1 : 0) !== side) continue;
+          if (gP.px < -20 || gP.px > W + 20 || gP.py < -20 || gP.py > H + 20) continue;
+          const sz = Math.max(0.65, rand(0.0068, 0.0150) * gP.ps * 0.5);
+          stamp(g, gP.px, gP.py, sz, sz >= 1.6);
+        }
+        g.fill();
       }
     }
+
+    gBake = {
+      dpr: bdpr, iw: IW, ih: IH,
+      cx: baseP.px, cy: baseP.py,
+      dist: dist, pitch: pitch
+    };
   }
 
-  /* 地面波场：位移只随角度变化、与半径无关 —— 各圈同步起伏，永远不会互相穿过；
-     半径方向的那点变化交给环的 pulse（整体一张一缩），所以振幅可以给得很大 */
-  function waveY(ang, r, t) {
-    const near = r < 0.62 ? 0.35 : 1;          /* 树脚下收敛一点，别把底座掀起来 */
-    return (Math.sin(ang * 3.0 + t * 1.05) * 0.052
-          + Math.sin(ang * 5.0 - t * 1.65) * 0.022) * near;
-  }
-
-  function drawGroundField(alpha) {
-    if (alpha <= 0.01) return;
-    const t = time;
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';   /* lighter + 大批量路径会让软件光栅爆内存 */
-    ctx.fillStyle = '#fff3fb';
-    for (let g = 0; g < 3; g++) {
-      const arr = gDots[g];
-      if (!arr.length) continue;
-      /* 整组亮度缓慢起伏，代替逐点闪烁 */
-      const breath = 0.80 + 0.20 * Math.sin(t * 1.3 + g * 2.1);
-      ctx.globalAlpha = clamp(FIELD_A[g] * breath, 0, 1) * alpha;
-      ctx.beginPath();
-      for (let i = 0; i < arr.length; i++) {
-        const d = arr[i];
-        gP.x = d.x; gP.z = d.z;
-        gP.y = waveY(d.ang, d.r, t);
-        project(gP);
-        if (gP.px < -24 || gP.px > W + 24 || gP.py < -24 || gP.py > H + 24) continue;
-        const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
-        if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
-        else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
-      }
-      ctx.fill();
+  /* 把烘焙图按列切开、各自上下偏移，就是整片地面的起伏 */
+  function drawGroundLayer(img, alpha, t) {
+    if (!img || !gBake || alpha <= 0.01) return;
+    const k = gBake.dist / dist;
+    const bdpr = gBake.dpr;
+    const cw = W / STRIPS;
+    ctx.globalAlpha = alpha;
+    for (let i = 0; i < STRIPS; i++) {
+      const x0 = i * cw;
+      const dy = waveAt(x0 + cw * 0.5, t);
+      const dx = baseP.px + (x0 - gBake.cx) * k;
+      const dyy = baseP.py + (0 - gBake.cy) * k + dy;
+      /* 相邻切片必须严丝合缝：多留一点重叠会在暗底上放大成竖条 */
+      ctx.drawImage(img, x0 * bdpr, 0, cw * bdpr, gBake.ih, dx, dyy, cw * k, H * k);
     }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-  }
-
-  /* front=false 画在树后，true 画在树前（靠观众那半圈压过树干） */
-  function drawGroundRings(alpha, front) {
-    if (alpha <= 0.01) return;
-    const t = time;
-    ctx.save();
-    ctx.globalCompositeOperation = 'source-over';   /* lighter + 大批量路径会让软件光栅爆内存 */
-    ctx.fillStyle = '#ffe6f3';
-    for (let g = 0; g < 3; g++) {
-      const arr = gRings[g];
-      if (!arr.length) continue;
-      const breath = 0.84 + 0.16 * Math.sin(t * 1.6 - g * 1.7);
-      ctx.globalAlpha = clamp(RING_A[g] * breath, 0, 1) * alpha;
-      ctx.beginPath();
-      for (let i = 0; i < arr.length; i++) {
-        const d = arr[i];
-        const pulse = 1 + 0.026 * Math.sin(t * 0.72 - d.k * 0.62);
-        gP.x = d.x * pulse; gP.z = d.z * pulse;
-        gP.y = waveY(d.ang, d.r * pulse, t);
-        project(gP);
-        if (gP.px < -24 || gP.px > W + 24 || gP.py < -24 || gP.py > H + 24) continue;
-        const isFront = gP.pd < dist;
-        if (isFront !== front) continue;
-        const sz = Math.max(0.7, d.sz * gP.ps * 0.5);
-        if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
-        else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
-      }
-      ctx.fill();
-    }
-    ctx.restore();
     ctx.globalAlpha = 1;
   }
 
@@ -1718,10 +1718,11 @@
         const rr = rad * (1 + rand(-0.010, 0.010));
         gP.x = Math.cos(ang) * rr;
         gP.z = Math.sin(ang) * rr;
-        gP.y = waveY(ang, rr, t) + 0.002;
+        gP.y = 0.002;
         project(gP);
+        gP.py += waveAt(gP.px, t);
         if (gP.px < -20 || gP.px > W + 20 || gP.py < -20 || gP.py > H + 20) continue;
-        const sz = Math.max(0.8, 0.0040 * gP.ps);
+        const sz = Math.max(0.9, 0.0046 * gP.ps);
         if (sz < 1.6) ctx.rect(gP.px - sz, gP.py - sz, sz * 2, sz * 2);
         else { ctx.moveTo(gP.px + sz, gP.py); ctx.arc(gP.px, gP.py, sz, 0, TAU); }
       }
@@ -1869,8 +1870,7 @@
     project(baseP);
     const groundA = INTRO.on ? clamp((INTRO.t - 0.15) / 0.9, 0, 1) : 1;
     drawGround();
-    drawGroundField(groundA);
-    drawGroundRings(groundA, false);
+    drawGroundLayer(gBack, groundA, time);
     updateWaves(dt);
     drawWaves(groundA);
     drawBokeh(dt);
@@ -1899,7 +1899,7 @@
       if (traceP > 0.002) drawTwinkles(traceP);
       if (traceP > 0.002) drawFlakes(traceP);
       drawOrbits(dt, true);
-      drawGroundRings(groundA, true);
+      drawGroundLayer(gFront, groundA, time);
       if (tipP > 0.002) drawStar(dt);
     }
 
@@ -1960,6 +1960,8 @@
       burst(e.clientX - rect.left, e.clientY - rect.top);
     }
     lastInteract = performance.now();
+    /* 俯仰变了，地面的透视压缩就变了，拖完重烘一次 */
+    if (gBake && Math.abs(pitch - gBake.pitch) > 0.004) bakeGround();
   }
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
@@ -2132,7 +2134,7 @@
 
   window.__XMAS__ = {
     version: '17.6',
-    reset() { yaw = 0.62; pitch = -0.155; distTarget = 3.92; yawV = 0; }
+    reset() { yaw = 0.62; pitch = -0.155; distTarget = 3.92; yawV = 0; bakeGround(); }
   };
 })();
 </script>
