@@ -1616,10 +1616,12 @@
     }
   }
 
-  /* 地面波场：沿角度的行波 + 由内向外的涟漪 */
+  /* 地面波场：位移只随角度变化、与半径无关 —— 各圈同步起伏，永远不会互相穿过；
+     半径方向的那点变化交给环的 pulse（整体一张一缩），所以振幅可以给得很大 */
   function waveY(ang, r, t) {
-    return Math.sin(ang * 3.0 + t * 1.05 - r * 1.7) * 0.013
-         + Math.sin(r * 3.1 - t * 1.9) * 0.008;
+    const near = r < 0.62 ? 0.35 : 1;          /* 树脚下收敛一点，别把底座掀起来 */
+    return (Math.sin(ang * 3.0 + t * 1.05) * 0.052
+          + Math.sin(ang * 5.0 - t * 1.65) * 0.022) * near;
   }
 
   function drawGroundField(alpha) {
